@@ -2,6 +2,134 @@ import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { User, Eye, EyeOff, ArrowRight, BadgeCheck, CheckCircle2, AlertCircle } from 'lucide-react'
 
+function GoldenVeinsBg() {
+  return (
+    <div className="gold-veins-bg" aria-hidden="true">
+      <svg
+        className="gold-veins-svg"
+        viewBox="0 0 460 650"
+        preserveAspectRatio="xMidYMid slice"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <defs>
+          <linearGradient id="goldVeinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#8c621d" />
+            <stop offset="35%" stopColor="#e2b44f" />
+            <stop offset="68%" stopColor="#f8df8c" />
+            <stop offset="100%" stopColor="#a97826" />
+          </linearGradient>
+
+          <linearGradient id="goldRayHot" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#f5c445" stopOpacity="0.2" />
+            <stop offset="50%" stopColor="#fff3c4" stopOpacity="1" />
+            <stop offset="100%" stopColor="#e6ac32" stopOpacity="0.15" />
+          </linearGradient>
+
+          <filter id="goldBloom" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="3.4" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        {/* Vetas principales estilo mármol negro Nero Portoro */}
+        <path
+          className="vein-base"
+          stroke="url(#goldVeinGrad)"
+          strokeWidth="2.4"
+          d="M 18 -10 L 48 42 L 96 76 L 128 134 L 182 178 L 198 228 L 146 276 L 106 322 L 58 378 L 22 430"
+        />
+        <path
+          className="vein-base"
+          stroke="url(#goldVeinGrad)"
+          strokeWidth="2.7"
+          d="M 398 -12 L 368 44 L 336 92 L 284 148 L 238 194 L 198 228 L 214 288 L 178 352 L 154 416 L 196 472 L 172 544 L 228 612 L 254 662"
+        />
+        <path
+          className="vein-base"
+          stroke="url(#goldVeinGrad)"
+          strokeWidth="2.2"
+          d="M 472 132 L 414 184 L 372 246 L 326 302 L 298 364 L 244 418 L 196 472 L 138 524 L 84 584 L 54 660"
+        />
+        <path
+          className="vein-base"
+          stroke="url(#goldVeinGrad)"
+          strokeWidth="2.1"
+          d="M -12 318 L 46 352 L 94 406 L 128 468 L 186 508 L 268 518 L 334 552 L 392 612 L 424 662"
+        />
+
+        {/* Ramificaciones finas secundarias */}
+        <path
+          className="vein-fine"
+          stroke="url(#goldVeinGrad)"
+          strokeWidth="1.2"
+          d="M 294 -8 L 262 56 L 244 114 L 284 148"
+        />
+        <path
+          className="vein-fine"
+          stroke="url(#goldVeinGrad)"
+          strokeWidth="1.15"
+          d="M -10 148 L 52 198 L 88 264 L 146 276"
+        />
+        <path
+          className="vein-fine"
+          stroke="url(#goldVeinGrad)"
+          strokeWidth="1.25"
+          d="M 468 296 L 412 356 L 368 418 L 342 486 L 334 552"
+        />
+        <path
+          className="vein-fine"
+          stroke="url(#goldVeinGrad)"
+          strokeWidth="1.1"
+          d="M 336 92 L 386 122 L 442 152"
+        />
+        <path
+          className="vein-fine"
+          stroke="url(#goldVeinGrad)"
+          strokeWidth="1.1"
+          d="M 154 416 L 106 446 L 42 484 L -12 528"
+        />
+
+        {/* Rayos de luz dorada animados recorriendo las vetas */}
+        <path
+          className="vein-glow-pulse"
+          stroke="url(#goldRayHot)"
+          strokeWidth="3.2"
+          filter="url(#goldBloom)"
+          style={{ '--ray-dur': '6.8s', '--ray-delay': '0s' }}
+          d="M 398 -12 L 368 44 L 336 92 L 284 148 L 238 194 L 198 228 L 214 288 L 178 352 L 154 416 L 196 472 L 172 544 L 228 612 L 254 662"
+        />
+        <path
+          className="vein-glow-pulse"
+          stroke="url(#goldRayHot)"
+          strokeWidth="2.6"
+          filter="url(#goldBloom)"
+          style={{ '--ray-dur': '7.6s', '--ray-delay': '1.8s' }}
+          d="M 18 -10 L 48 42 L 96 76 L 128 134 L 182 178 L 198 228 L 146 276 L 106 322 L 58 378 L 22 430"
+        />
+        <path
+          className="vein-glow-pulse"
+          stroke="url(#goldRayHot)"
+          strokeWidth="2.8"
+          filter="url(#goldBloom)"
+          style={{ '--ray-dur': '8.2s', '--ray-delay': '3.4s' }}
+          d="M 472 132 L 414 184 L 372 246 L 326 302 L 298 364 L 244 418 L 196 472 L 138 524 L 84 584 L 54 660"
+        />
+        <path
+          className="vein-glow-pulse"
+          stroke="url(#goldRayHot)"
+          strokeWidth="2.5"
+          filter="url(#goldBloom)"
+          style={{ '--ray-dur': '7.2s', '--ray-delay': '4.6s' }}
+          d="M -12 318 L 46 352 L 94 406 L 128 468 L 186 508 L 268 518 L 334 552 L 392 612 L 424 662"
+        />
+      </svg>
+    </div>
+  )
+}
+
 function ShieldKeyIcon() {
   return (
     <svg
@@ -285,8 +413,9 @@ export default function LoginPage({ onLoginSuccess }) {
           />
         </div>
 
-        {/* Panel derecho del formulario */}
+        {/* Panel derecho del formulario: mármol negro con rayos dorados iluminados */}
         <section className="right-panel">
+          <GoldenVeinsBg />
           <AnimatePresence mode="wait">
             <motion.form
               key={mode}

@@ -196,7 +196,7 @@ input {
   transform-origin: center;
 }
 
-/* Right translucent dark glass panel */
+/* Right panel: obsidian black with illuminated golden Nero Portoro veins */
 .right-panel {
   position: relative;
   flex: 1;
@@ -206,30 +206,80 @@ input {
   align-items: center;
   justify-content: center;
   padding: 2rem 2.5rem;
-  background: linear-gradient(
-    145deg,
-    rgba(36, 40, 50, 0.94) 0%,
-    rgba(24, 27, 34, 0.97) 55%,
-    rgba(19, 22, 28, 0.98) 100%
-  );
-  overflow-y: auto;
+  background: linear-gradient(155deg, #0b0a0c 0%, #050507 55%, #0d0a06 100%);
+  overflow: hidden;
 }
 
+.gold-veins-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.gold-veins-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.vein-base {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.58;
+}
+
+.vein-fine {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.34;
+}
+
+.vein-glow-pulse {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 95 420;
+  stroke-dashoffset: 515;
+  animation: goldRayFlow var(--ray-dur, 7s) ease-in-out var(--ray-delay, 0s) infinite;
+}
+
+@keyframes goldRayFlow {
+  0% {
+    stroke-dashoffset: 515;
+    opacity: 0.15;
+  }
+  20% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: -120;
+    opacity: 0.12;
+  }
+}
+
+/* Soft ambient golden aura & subtle readability vignette behind form */
 .right-panel::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(
-    circle at 80% 18%,
-    rgba(255, 198, 120, 0.09) 0%,
-    transparent 52%
-  );
+  z-index: 0;
+  background:
+    radial-gradient(circle at 22% 18%, rgba(245, 196, 78, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 82% 82%, rgba(218, 160, 52, 0.15) 0%, transparent 48%),
+    radial-gradient(circle at 50% 50%, rgba(5, 5, 7, 0.48) 0%, rgba(5, 5, 7, 0.12) 72%);
   pointer-events: none;
 }
 
 .form-card {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   width: 100%;
   max-width: 350px;
   display: flex;
