@@ -121,9 +121,47 @@ export default function Dashboard({ user, onLogout }) {
     }
   }, [configOpen, devices])
 
+  // Envía el comando directo desde el navegador hacia la IP local del ESP32 (funciona incluso desde Vercel estando en la misma WiFi)
+  const fireBrowserLanCommand = (device, action, params = {}) => {
+    try {
+      const ip = devices[device]?.ip_local
+      if (!ip) return
+      let url = null
+
+      if (device === 'esp32_1') {
+        if (action === 'toggle_led') url = `http://${ip}/toggle?led=${params.led === 'l2' ? 'l2' : 'l1'}`
+        else if (action === 'all_leds') url = `http://${ip}/all?state=${params.state ? 1 : 0}`
+        else if (action === 'cochera') url = `http://${ip}/cochera?open=${params.open ? 1 : 0}`
+        else if (action === 'beep') url = `http://${ip}/beep`
+      } else if (device === 'esp32_2') {
+        const currentLeds = Array.isArray(devices.esp32_2?.estado?.leds)
+          ? devices.esp32_2.estado.leds
+          : new Array(12).fill(false)
+        if (action === 'toggle_led') {
+          const idx = Number(params.idx)
+          const nextState = currentLeds[idx] ? 0 : 1
+          url = `http://${ip}/led?idx=${idx}&state=${nextState}`
+        } else if (action === 'floor') {
+          url = `http://${ip}/floor?piso=${params.piso}&state=${params.state ? 1 : 0}`
+        } else if (action === 'all_leds') {
+          url = `http://${ip}/all?state=${params.state ? 1 : 0}`
+        }
+      } else if (device === 'esp32_cam') {
+        if (action === 'toggle_flash') url = `http://${ip}/flash`
+      }
+
+      if (url) {
+        fetch(url, { mode: 'no-cors', cache: 'no-store' }).catch(() => {})
+      }
+    } catch {
+      // Ignorar si no está en la misma LAN
+    }
+  }
+
   const sendControl = async (device, action, params = {}, label = '') => {
     const key = `${device}-${action}-${JSON.stringify(params)}`
     setBusyKey(key)
+    fireBrowserLanCommand(device, action, params)
     try {
       const res = await fetch('/api/iot/control', {
         method: 'POST',
