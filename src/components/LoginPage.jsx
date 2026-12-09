@@ -1,0 +1,514 @@
+import { useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { User, Eye, EyeOff, ArrowRight, BadgeCheck, CheckCircle2, AlertCircle } from 'lucide-react'
+
+function ShieldKeyIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 2.5L4.5 5.8v5.7c0 4.9 3.2 9.2 7.5 10.5 4.3-1.3 7.5-5.6 7.5-10.5V5.8L12 2.5z" />
+      <circle cx="12" cy="11" r="1.4" />
+      <path d="M12 12.4v2.6" />
+    </svg>
+  )
+}
+
+function GoogleIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.29A7.22 7.22 0 0 1 4.9 12c0-.8.14-1.57.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1c.95-2.84 3.6-4.95 6.72-4.95z"
+      />
+    </svg>
+  )
+}
+
+/* Coordenadas mapeadas exactamente a las luces arquitectónicas de bg-house.jpg (1000x1200) */
+const HOUSE_LIGHTS = [
+  { id: 'roof-1', left: '37%', top: '16.5%', w: '14%', h: '7%', dur: '4.4s', delay: '0s', variant: 'soft-wide' },
+  { id: 'roof-2', left: '54%', top: '16.5%', w: '15%', h: '7%', dur: '4.8s', delay: '1.1s', variant: 'soft-wide' },
+  { id: 'roof-plant', left: '83%', top: '17.5%', w: '12%', h: '6%', dur: '5.2s', delay: '0.6s', variant: 'soft-wide' },
+  { id: 'bed-glow', left: '36%', top: '31%', w: '32%', h: '14%', dur: '5.5s', delay: '0.4s', variant: 'soft-wide' },
+  { id: 'living-chandelier', left: '45%', top: '53.5%', w: '14%', h: '10%', dur: '3.9s', delay: '0.9s', variant: '' },
+  { id: 'living-glow', left: '34%', top: '53%', w: '32%', h: '15%', dur: '6s', delay: '1.8s', variant: 'soft-wide' },
+  { id: 'pendant-1', left: '87.5%', top: '36.5%', w: '8%', h: '12%', dur: '3.6s', delay: '0.3s', variant: '' },
+  { id: 'wall-up-1', left: '69.5%', top: '60.5%', w: '10%', h: '11%', dur: '4.2s', delay: '1.4s', variant: 'soft-wide' },
+  { id: 'wall-up-2', left: '76.5%', top: '60.5%', w: '10%', h: '11%', dur: '4.6s', delay: '2.1s', variant: 'soft-wide' },
+  { id: 'garage-1', left: '29%', top: '71.5%', w: '18%', h: '6%', dur: '5s', delay: '0.7s', variant: 'soft-wide' },
+  { id: 'garage-2', left: '46%', top: '71.5%', w: '16%', h: '6%', dur: '5.4s', delay: '1.9s', variant: 'soft-wide' },
+  { id: 'step-1', left: '73%', top: '71.2%', w: '15%', h: '1.8%', dur: '3.6s', delay: '0.0s', variant: 'stair-led' },
+  { id: 'step-2', left: '74.5%', top: '73.9%', w: '16%', h: '1.8%', dur: '3.6s', delay: '0.35s', variant: 'stair-led' },
+  { id: 'step-3', left: '76%', top: '76.7%', w: '17%', h: '1.8%', dur: '3.6s', delay: '0.7s', variant: 'stair-led' },
+  { id: 'step-4', left: '78%', top: '79.6%', w: '18%', h: '1.8%', dur: '3.6s', delay: '1.05s', variant: 'stair-led' },
+  { id: 'step-5', left: '80%', top: '82.6%', w: '19%', h: '1.8%', dur: '3.6s', delay: '1.4s', variant: 'stair-led' },
+  { id: 'step-6', left: '82%', top: '85.5%', w: '20%', h: '1.8%', dur: '3.6s', delay: '1.75s', variant: 'stair-led' },
+  { id: 'garden-left', left: '6%', top: '82%', w: '10%', h: '7%', dur: '4.7s', delay: '1.2s', variant: '' },
+  { id: 'garden-mid', left: '61%', top: '82%', w: '11%', h: '8%', dur: '4.3s', delay: '0.5s', variant: '' },
+  { id: 'garden-right', left: '93%', top: '78%', w: '10%', h: '8%', dur: '4.9s', delay: '1.6s', variant: '' },
+]
+
+const formContainerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.07,
+      delayChildren: 0.14,
+    },
+  },
+  exit: {
+    opacity: 0,
+    y: -10,
+    transition: { duration: 0.18 },
+  },
+}
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 16 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.42,
+      ease: [0.22, 1, 0.36, 1],
+    },
+  },
+}
+
+export default function LoginPage() {
+  const [mode, setMode] = useState('login') // 'login' | 'register' | 'forgot'
+  const [nombreCompleto, setNombreCompleto] = useState('')
+  const [usuario, setUsuario] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [shakeKey, setShakeKey] = useState(0)
+  const [status, setStatus] = useState(null)
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode)
+    setStatus(null)
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setStatus(null)
+
+    if (mode === 'register' && !nombreCompleto.trim()) {
+      setShakeKey((k) => k + 1)
+      setStatus({ type: 'error', message: 'Por favor, ingresa tu nombre completo.' })
+      return
+    }
+
+    if (!usuario.trim() || usuario.trim().length < 3) {
+      setShakeKey((k) => k + 1)
+      setStatus({
+        type: 'error',
+        message: 'Por favor, ingresa un usuario válido (mínimo 3 caracteres).',
+      })
+      return
+    }
+
+    if (mode !== 'forgot' && password.length < 4) {
+      setShakeKey((k) => k + 1)
+      setStatus({
+        type: 'error',
+        message: 'Por favor, ingresa tu contraseña (mínimo 4 caracteres).',
+      })
+      return
+    }
+
+    if (mode === 'forgot') {
+      setStatus({
+        type: 'info',
+        message: `Si el usuario "${usuario.trim()}" existe, contacta al administrador para restablecer tu clave.`,
+      })
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const endpoint = mode === 'login' ? '/api/login' : '/api/register'
+      const payload =
+        mode === 'login'
+          ? { usuario: usuario.trim(), password }
+          : {
+              usuario: usuario.trim(),
+              password,
+              nombre_completo: nombreCompleto.trim(),
+            }
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+
+      const data = await res.json().catch(() => ({}))
+
+      if (!res.ok) {
+        setShakeKey((k) => k + 1)
+        setStatus({
+          type: 'error',
+          message: data.message || 'No se pudo completar la operación.',
+        })
+        return
+      }
+
+      if (mode === 'login') {
+        if (data.token) {
+          localStorage.setItem('auth_token', data.token)
+          localStorage.setItem('auth_user', JSON.stringify(data.user))
+        }
+        setStatus({
+          type: 'success',
+          message: `¡Bienvenido, ${data.user?.nombre_completo || data.user?.usuario}! Sesión iniciada correctamente.`,
+        })
+      } else {
+        setStatus({
+          type: 'success',
+          message: `¡Cuenta creada para "${data.user?.usuario}"! Ya puedes iniciar sesión.`,
+        })
+        setMode('login')
+        setPassword('')
+      }
+    } catch {
+      setShakeKey((k) => k + 1)
+      setStatus({
+        type: 'error',
+        message: 'No se pudo conectar con el servidor. Verifica que el backend esté encendido.',
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleGoogleClick = () => {
+    setStatus({
+      type: 'info',
+      message: 'El inicio de sesión con Google se habilitará próximamente.',
+    })
+  }
+
+  const titleText =
+    mode === 'login'
+      ? 'Iniciar Sesión'
+      : mode === 'register'
+        ? 'Crear Cuenta'
+        : 'Recuperar Clave'
+
+  const buttonText =
+    mode === 'login'
+      ? 'Ingresar'
+      : mode === 'register'
+        ? 'Registrarse'
+        : 'Continuar'
+
+  return (
+    <div className="page-viewport">
+      {/* Fondo desenfocado suave basado en la casa */}
+      <div
+        className="page-blur-bg"
+        style={{ backgroundImage: `url('/bg-house.jpg')` }}
+        aria-hidden="true"
+      />
+      <div className="page-blur-tint" aria-hidden="true" />
+
+      <main className="login-shell">
+        {/* Imagen estática completa con animación solo en las luces */}
+        <section className="house-showcase" aria-label="Vista del edificio inteligente">
+          <img
+            src="/bg-house.jpg"
+            alt="Edificio moderno inteligente"
+            className="house-image"
+            draggable={false}
+          />
+          <div className="lights-overlay" aria-hidden="true">
+            {HOUSE_LIGHTS.map((light) => (
+              <span
+                key={light.id}
+                className={`house-light ${light.variant}`}
+                style={{
+                  left: light.left,
+                  top: light.top,
+                  width: light.w,
+                  height: light.h,
+                  '--dur': light.dur,
+                  '--delay': light.delay,
+                }}
+              />
+            ))}
+          </div>
+        </section>
+
+        {/* Línea vertical blanca divisoria */}
+        <div className="vertical-divider" aria-hidden="true">
+          <motion.span
+            className="vertical-divider-bar"
+            initial={{ scaleY: 0, opacity: 0 }}
+            animate={{ scaleY: 1, opacity: 1 }}
+            transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          />
+        </div>
+
+        {/* Panel derecho del formulario */}
+        <section className="right-panel">
+          <AnimatePresence mode="wait">
+            <motion.form
+              key={mode}
+              className="form-card"
+              onSubmit={handleSubmit}
+              noValidate
+              variants={formContainerVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+            >
+              <motion.h1 className="form-title" variants={itemVariants}>
+                {titleText}
+              </motion.h1>
+
+              <motion.div
+                key={shakeKey}
+                animate={
+                  shakeKey > 0 ? { x: [0, -8, 8, -5, 5, 0] } : { x: 0 }
+                }
+                transition={{ duration: 0.38 }}
+              >
+                {mode === 'register' && (
+                  <motion.div className="field-group" variants={itemVariants}>
+                    <label htmlFor="nombreCompleto" className="field-label">
+                      Nombre completo
+                    </label>
+                    <div className="input-wrapper">
+                      <span className="input-icon">
+                        <BadgeCheck size={19} strokeWidth={1.9} />
+                      </span>
+                      <input
+                        id="nombreCompleto"
+                        type="text"
+                        className="text-input"
+                        placeholder="Ingresa tu nombre completo"
+                        value={nombreCompleto}
+                        onChange={(e) => setNombreCompleto(e.target.value)}
+                        autoComplete="name"
+                      />
+                    </div>
+                  </motion.div>
+                )}
+
+                {/* Campo Usuario */}
+                <motion.div className="field-group" variants={itemVariants}>
+                  <label htmlFor="usuario" className="field-label">
+                    Usuario
+                  </label>
+                  <div
+                    className={`input-wrapper ${
+                      status?.type === 'error' && usuario.trim().length < 3
+                        ? 'has-error'
+                        : ''
+                    }`}
+                  >
+                    <span className="input-icon">
+                      <User size={19} strokeWidth={1.9} />
+                    </span>
+                    <input
+                      id="usuario"
+                      type="text"
+                      className="text-input"
+                      placeholder="Ingresa tu usuario"
+                      value={usuario}
+                      onChange={(e) => setUsuario(e.target.value)}
+                      autoComplete="username"
+                    />
+                  </div>
+                </motion.div>
+
+                {/* Campo Contraseña */}
+                {mode !== 'forgot' && (
+                  <motion.div
+                    className={`field-group ${mode === 'login' ? 'compact' : ''}`}
+                    variants={itemVariants}
+                  >
+                    <label htmlFor="password" className="field-label">
+                      Contraseña
+                    </label>
+                    <div
+                      className={`input-wrapper ${
+                        status?.type === 'error' && password.length < 4
+                          ? 'has-error'
+                          : ''
+                      }`}
+                    >
+                      <span className="input-icon">
+                        <ShieldKeyIcon />
+                      </span>
+                      <input
+                        id="password"
+                        type={showPassword ? 'text' : 'password'}
+                        className="text-input"
+                        placeholder="Ingresa tu contraseña"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        autoComplete={
+                          mode === 'login' ? 'current-password' : 'new-password'
+                        }
+                      />
+                      <motion.button
+                        type="button"
+                        className="toggle-password-btn"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        whileTap={{ scale: 0.88 }}
+                        aria-label={
+                          showPassword
+                            ? 'Ocultar contraseña'
+                            : 'Mostrar contraseña'
+                        }
+                      >
+                        {showPassword ? (
+                          <Eye size={19} strokeWidth={1.9} />
+                        ) : (
+                          <EyeOff size={19} strokeWidth={1.9} />
+                        )}
+                      </motion.button>
+                    </div>
+                  </motion.div>
+                )}
+              </motion.div>
+
+              {/* ¿Olvidaste tu contraseña? */}
+              {mode === 'login' && (
+                <motion.div className="forgot-row" variants={itemVariants}>
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => switchMode('forgot')}
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </button>
+                </motion.div>
+              )}
+
+              {/* Separador y botón de Google */}
+              {mode !== 'forgot' && (
+                <>
+                  <motion.div className="divider-row" variants={itemVariants}>
+                    <span className="divider-line" />
+                    <span className="divider-text">o continúa con</span>
+                    <span className="divider-line" />
+                  </motion.div>
+
+                  <motion.div className="social-row" variants={itemVariants}>
+                    <motion.button
+                      type="button"
+                      className="google-btn"
+                      onClick={handleGoogleClick}
+                      whileHover={{ scale: 1.1, y: -2 }}
+                      whileTap={{ scale: 0.94 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 18 }}
+                      aria-label="Continuar con Google"
+                    >
+                      <GoogleIcon />
+                    </motion.button>
+                  </motion.div>
+                </>
+              )}
+
+              {/* Enlace para alternar entre Iniciar Sesión y Registro */}
+              <motion.div className="register-prompt" variants={itemVariants}>
+                {mode === 'login' ? (
+                  <>
+                    <div>¿No tienes una cuenta?</div>
+                    <button
+                      type="button"
+                      className="register-link"
+                      onClick={() => switchMode('register')}
+                    >
+                      Regístrate aquí
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div>¿Ya tienes una cuenta?</div>
+                    <button
+                      type="button"
+                      className="register-link"
+                      onClick={() => switchMode('login')}
+                    >
+                      Volver a Iniciar Sesión
+                    </button>
+                  </>
+                )}
+              </motion.div>
+
+              {/* Botón principal rojo */}
+              <motion.button
+                type="submit"
+                className="submit-btn"
+                disabled={isSubmitting}
+                variants={itemVariants}
+                whileHover={{ scale: 1.015 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 22 }}
+              >
+                {isSubmitting ? (
+                  <span className="spinner" aria-label="Cargando" />
+                ) : (
+                  <>
+                    <span>{buttonText}</span>
+                    <span className="arrow-icon">
+                      <ArrowRight size={19} strokeWidth={2.3} />
+                    </span>
+                  </>
+                )}
+              </motion.button>
+
+              {/* Mensaje de estado */}
+              <AnimatePresence>
+                {status && (
+                  <motion.div
+                    className={`status-banner ${status.type}`}
+                    initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                    transition={{ duration: 0.25 }}
+                    role="status"
+                  >
+                    {status.type === 'error' ? (
+                      <AlertCircle size={18} style={{ flexShrink: 0 }} />
+                    ) : (
+                      <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
+                    )}
+                    <span>{status.message}</span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.form>
+          </AnimatePresence>
+        </section>
+      </main>
+    </div>
+  )
+}
