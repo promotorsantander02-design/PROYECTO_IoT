@@ -738,30 +738,51 @@
 .led-dots-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex: 1;
   justify-content: flex-end;
 }
 
 .led-dot-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   cursor: pointer;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: all 0.22s ease;
   position: relative;
 }
 
 .led-dot-btn:hover {
-  transform: scale(1.16);
-  background: rgba(245, 204, 77, 0.5);
+  transform: translateY(-2px) scale(1.06);
+  background: rgba(248, 206, 70, 0.16);
+  border-color: rgba(248, 206, 70, 0.45);
 }
 
 .led-dot-btn.on {
-  background: #f5cc4d;
-  box-shadow: 0 0 14px rgba(245, 204, 77, 0.75);
+  background: rgba(248, 206, 70, 0.18);
+  border-color: rgba(248, 206, 70, 0.6);
+  box-shadow: 0 0 18px rgba(248, 206, 70, 0.35);
+}
+
+/* Smart bulb SVG transitions & subtle ray glow */
+.smart-bulb-svg {
+  display: block;
+  overflow: visible;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+}
+
+.smart-bulb-svg.is-on {
+  filter: drop-shadow(0 0 6px rgba(248, 206, 70, 0.55));
+}
+
+.bulb-rays {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  transform-origin: center;
 }
 
 /* ==================== ACTIVITY WAVE CHART ==================== */
@@ -828,54 +849,134 @@
 /* ==================== SUB-VIEW GRIDS (ILUMINACIÓN / SEGURIDAD / CÁMARA) ==================== */
 .floors-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.15rem;
+}
+
+.lights-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 20px;
+  padding: 0.9rem 1.25rem;
+  box-shadow: 0 8px 24px rgba(31, 31, 35, 0.04);
 }
 
 .led-control-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  margin-top: 0.75rem;
+  gap: 10px;
+  margin-top: 0.65rem;
 }
 
 .led-switch-btn {
-  border: 1px solid rgba(31, 31, 35, 0.08);
-  border-radius: 14px;
-  padding: 0.75rem 0.85rem;
-  background: #ffffff;
+  border: 1.5px solid rgba(31, 31, 35, 0.08);
+  border-radius: 18px;
+  padding: 0.9rem 1rem;
+  background: linear-gradient(180deg, #ffffff 0%, #faf9f5 100%);
   color: #27272a;
-  font-size: 0.82rem;
+  font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  transition: all 0.2s ease;
+  gap: 10px;
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .led-switch-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 14px rgba(31, 31, 35, 0.06);
+  transform: translateY(-2px);
+  border-color: rgba(31, 31, 35, 0.16);
+  box-shadow: 0 10px 22px rgba(31, 31, 35, 0.07);
 }
 
 .led-switch-btn.on {
-  background: #222225;
+  background: linear-gradient(145deg, #26262b 0%, #1a1a1e 100%);
   color: #ffffff;
-  border-color: #222225;
+  border-color: rgba(248, 206, 70, 0.55);
+  box-shadow: 0 12px 28px rgba(248, 206, 70, 0.2);
 }
 
-.led-pill-tag {
-  font-size: 0.7rem;
-  padding: 2px 8px;
+.room-btn-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.bulb-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: rgba(31, 31, 35, 0.045);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.25s ease;
+}
+
+.led-switch-btn.on .bulb-circle {
+  background: rgba(248, 206, 70, 0.16);
+}
+
+.room-meta {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1.25;
+}
+
+.room-meta span:last-child {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #8c8c94;
+  margin-top: 2px;
+}
+
+.led-switch-btn.on .room-meta span:last-child {
+  color: #f8de86;
+}
+
+/* HomeKit-style toggle switch pill */
+.toggle-pill-track {
+  width: 42px;
+  height: 24px;
   border-radius: 999px;
-  background: rgba(31, 31, 35, 0.08);
-  color: #52525b;
+  background: #e4e4e7;
+  padding: 3px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: background-color 0.22s ease;
 }
 
-.led-switch-btn.on .led-pill-tag {
-  background: #f5cc4d;
-  color: #1f1f23;
+.led-switch-btn.on .toggle-pill-track {
+  background: #f8ce46;
+}
+
+.toggle-pill-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.led-switch-btn.on .toggle-pill-thumb {
+  transform: translateX(18px);
+}
+
+@media (max-width: 900px) {
+  .floors-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Camera stream box */

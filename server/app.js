@@ -274,12 +274,13 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
 
       if (action === 'toggle_led') {
         const led = params.led === 'l2' ? 'l2' : 'l1'
+        const roomName = led === 'l1' ? 'Entrada Principal' : 'Cochera'
         current[led] = !current[led]
         if (ip) hardwareSync = await forwardToEsp(`http://${ip}/toggle?led=${led}`)
         await logEvent({
           tipo: 'ILUMINACION',
-          origen: 'ESP32_1',
-          descripcion: `Piso 1 ${led.toUpperCase()} (${led === 'l1' ? 'GPIO 33' : 'GPIO 32'}) → ${current[led] ? 'ENCENDIDO' : 'APAGADO'}`,
+          origen: 'Piso 1',
+          descripcion: `Luz ${roomName} (Piso 1) → ${current[led] ? 'ENCENDIDA' : 'APAGADA'}`,
           severidad: 'info',
           usuario: actor,
         })
@@ -290,8 +291,8 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         if (ip) hardwareSync = await forwardToEsp(`http://${ip}/all?state=${state ? 1 : 0}`)
         await logEvent({
           tipo: 'ILUMINACION',
-          origen: 'ESP32_1',
-          descripcion: `Piso 1 — Todas las luces ${state ? 'ENCENDIDAS' : 'APAGADAS'}`,
+          origen: 'Piso 1',
+          descripcion: `Piso 1 (Entrada y Cochera) → ${state ? 'ENCENDIDAS' : 'APAGADAS'}`,
           severidad: 'info',
           usuario: actor,
         })
@@ -301,8 +302,8 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         if (ip) hardwareSync = await forwardToEsp(`http://${ip}/cochera?open=${open ? 1 : 0}`)
         await logEvent({
           tipo: 'COCHERA',
-          origen: 'ESP32_1',
-          descripcion: `Cochera (Servo GPIO 25) ${open ? 'ABIERTA' : 'CERRADA'} desde el panel`,
+          origen: 'Cochera',
+          descripcion: `Puerta de Cochera ${open ? 'ABIERTA' : 'CERRADA'} desde el panel`,
           severidad: open ? 'success' : 'info',
           usuario: actor,
         })
@@ -310,8 +311,8 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         if (ip) hardwareSync = await forwardToEsp(`http://${ip}/beep`)
         await logEvent({
           tipo: 'ALARMA',
-          origen: 'ESP32_1',
-          descripcion: 'Prueba manual de buzzer (GPIO 26) ejecutada',
+          origen: 'Seguridad',
+          descripcion: 'Prueba de alarma sonora (buzzer) ejecutada',
           severidad: 'warning',
           usuario: actor,
         })
@@ -320,8 +321,8 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         current.alarma = true
         await logEvent({
           tipo: 'ACCESO_NO_AUTORIZADO',
-          origen: 'ESP32_1',
-          descripcion: '¡ALERTA! Puerta abierta sin tarjeta RFID (Sensor Magnético GPIO 27)',
+          origen: 'Puerta Principal',
+          descripcion: '¡ALERTA! Apertura de puerta sin tarjeta RFID — Alarma activada',
           severidad: 'danger',
           usuario: actor,
         })
@@ -330,8 +331,8 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         current.alarma = false
         await logEvent({
           tipo: 'ALARMA',
-          origen: 'ESP32_1',
-          descripcion: 'Alarma silenciada y puerta marcada como cerrada',
+          origen: 'Seguridad',
+          descripcion: 'Alarma silenciada y puerta principal marcada como cerrada',
           severidad: 'success',
           usuario: actor,
         })
@@ -342,8 +343,8 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         current.alarma = false
         await logEvent({
           tipo: 'ACCESO_RFID',
-          origen: 'ESP32_1',
-          descripcion: `Acceso autorizado con tarjeta RFID (${uid}) — Cochera abierta`,
+          origen: 'Puerta Principal',
+          descripcion: `Acceso permitido con tarjeta RFID (${uid})`,
           severidad: 'success',
           usuario: actor,
           uid_rfid: uid,
@@ -367,10 +368,12 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
 
       if (action === 'toggle_led') {
         const idx = Number(params.idx)
+        const roomNames = ['Sala', 'Cocina', 'Dormitorio', 'Baño']
         if (idx >= 0 && idx < 12) {
           current.leds[idx] = !current.leds[idx]
           const piso = Math.floor(idx / 4) + 2
-          const num = (idx % 4) + 1
+          const depto = piso - 1
+          const room = roomNames[idx % 4]
           if (ip) {
             hardwareSync = await forwardToEsp(
               `http://${ip}/led?idx=${idx}&state=${current.leds[idx] ? 1 : 0}`,
@@ -378,14 +381,15 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
           }
           await logEvent({
             tipo: 'ILUMINACION',
-            origen: 'ESP32_2',
-            descripcion: `Piso ${piso} LED ${num} → ${current.leds[idx] ? 'ENCENDIDO' : 'APAGADO'}`,
+            origen: `Depto. ${depto}`,
+            descripcion: `Depto. ${depto} (Piso ${piso}) — ${room} → ${current.leds[idx] ? 'ENCENDIDA' : 'APAGADA'}`,
             severidad: 'info',
             usuario: actor,
           })
         }
       } else if (action === 'floor') {
         const piso = Number(params.piso)
+        const depto = piso - 1
         const state = Boolean(params.state)
         const start = (piso - 2) * 4
         if (start >= 0 && start <= 8) {
@@ -397,8 +401,8 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
           }
           await logEvent({
             tipo: 'ILUMINACION',
-            origen: 'ESP32_2',
-            descripcion: `Piso ${piso} completo → ${state ? 'ENCENDIDO' : 'APAGADO'}`,
+            origen: `Depto. ${depto}`,
+            descripcion: `Depto. ${depto} (Piso ${piso}) completo → ${state ? 'ENCENDIDO' : 'APAGADO'}`,
             severidad: 'info',
             usuario: actor,
           })
@@ -409,8 +413,8 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         if (ip) hardwareSync = await forwardToEsp(`http://${ip}/all?state=${state ? 1 : 0}`)
         await logEvent({
           tipo: 'ILUMINACION',
-          origen: 'ESP32_2',
-          descripcion: `Pisos 2, 3 y 4 — Todas las luces ${state ? 'ENCENDIDAS' : 'APAGADAS'}`,
+          origen: 'Departamentos',
+          descripcion: `Departamentos 1, 2 y 3 — Todas las luces ${state ? 'ENCENDIDAS' : 'APAGADAS'}`,
           severidad: 'info',
           usuario: actor,
         })

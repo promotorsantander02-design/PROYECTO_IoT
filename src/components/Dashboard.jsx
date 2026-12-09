@@ -24,18 +24,23 @@ import {
 import './dashboard.css'
 
 const ESP2_PIN_MAP = [
-  { idx: 0, piso: 2, num: 1, gpio: 32 },
-  { idx: 1, piso: 2, num: 2, gpio: 33 },
-  { idx: 2, piso: 2, num: 3, gpio: 25 },
-  { idx: 3, piso: 2, num: 4, gpio: 26 },
-  { idx: 4, piso: 3, num: 1, gpio: 27 },
-  { idx: 5, piso: 3, num: 2, gpio: 14 },
-  { idx: 6, piso: 3, num: 3, gpio: 13 },
-  { idx: 7, piso: 3, num: 4, gpio: 16 },
-  { idx: 8, piso: 4, num: 1, gpio: 17 },
-  { idx: 9, piso: 4, num: 2, gpio: 18 },
-  { idx: 10, piso: 4, num: 3, gpio: 19 },
-  { idx: 11, piso: 4, num: 4, gpio: 23 },
+  { idx: 0, piso: 2, depto: 1, room: 'Sala', gpio: 32 },
+  { idx: 1, piso: 2, depto: 1, room: 'Cocina', gpio: 33 },
+  { idx: 2, piso: 2, depto: 1, room: 'Dormitorio', gpio: 25 },
+  { idx: 3, piso: 2, depto: 1, room: 'Baño', gpio: 26 },
+  { idx: 4, piso: 3, depto: 2, room: 'Sala', gpio: 27 },
+  { idx: 5, piso: 3, depto: 2, room: 'Cocina', gpio: 14 },
+  { idx: 6, piso: 3, depto: 2, room: 'Dormitorio', gpio: 13 },
+  { idx: 7, piso: 3, depto: 2, room: 'Baño', gpio: 16 },
+  { idx: 8, piso: 4, depto: 3, room: 'Sala', gpio: 17 },
+  { idx: 9, piso: 4, depto: 3, room: 'Cocina', gpio: 18 },
+  { idx: 10, piso: 4, depto: 3, room: 'Dormitorio', gpio: 19 },
+  { idx: 11, piso: 4, depto: 3, room: 'Baño', gpio: 23 },
+]
+
+const PISO1_ROOMS = [
+  { key: 'l1', room: 'Entrada Principal' },
+  { key: 'l2', room: 'Cochera' },
 ]
 
 const TABS = [
@@ -44,6 +49,79 @@ const TABS = [
   { id: 'seguridad', label: 'Seguridad', icon: ShieldCheck },
   { id: 'camara', label: 'Cámara', icon: Camera },
 ]
+
+function SmartBulbIcon({ on = false, size = 32, darkSurface = false }) {
+  const strokeColor = darkSurface ? (on ? '#f8ce46' : '#71717a') : '#18181b'
+  const glassFill = on ? '#f8ce46' : darkSurface ? '#2e2e34' : '#e4e4e7'
+  const filamentColor = on ? '#d97706' : darkSurface ? '#52525b' : '#9ca3af'
+  const baseFill = on ? '#71717a' : darkSurface ? '#3f3f46' : '#a1a1aa'
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
+      fill="none"
+      className={`smart-bulb-svg ${on ? 'is-on' : ''}`}
+      aria-hidden="true"
+    >
+      {/* Rayos de luz al encenderse */}
+      <g
+        className="bulb-rays"
+        stroke={darkSurface ? '#f8ce46' : '#18181b'}
+        strokeWidth="3.2"
+        strokeLinecap="round"
+        style={{ opacity: on ? 1 : 0, transform: on ? 'scale(1)' : 'scale(0.8)' }}
+      >
+        <line x1="32" y1="4" x2="32" y2="10" />
+        <line x1="18" y1="8" x2="21" y2="13" />
+        <line x1="46" y1="8" x2="43" y2="13" />
+        <line x1="8" y1="18" x2="13" y2="21" />
+        <line x1="56" y1="18" x2="51" y2="21" />
+        <line x1="5" y1="32" x2="11" y2="32" />
+        <line x1="59" y1="32" x2="53" y2="32" />
+      </g>
+
+      {/* Bulbo principal */}
+      <path
+        d="M32 14C22.6 14 15 21.4 15 30.6C15 36.2 17.9 40.9 21.6 44.3C22.7 45.3 23.4 46.7 23.6 48.2L24 50H40L40.4 48.2C40.6 46.7 41.3 45.3 42.4 44.3C46.1 40.9 49 36.2 49 30.6C49 21.4 41.4 14 32 14Z"
+        fill={glassFill}
+        stroke={strokeColor}
+        strokeWidth="2.8"
+        strokeLinejoin="round"
+      />
+
+      {/* Filamento interior estilo espiral */}
+      <path
+        d="M29 50V39.5C29 36.5 25.5 35.5 25.5 38C25.5 40.2 28.5 40.5 32 40.5C35.5 40.5 38.5 40.2 38.5 38C38.5 35.5 35 36.5 35 39.5V50"
+        stroke={filamentColor}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+
+      {/* Casquillo metálico */}
+      <rect
+        x="24"
+        y="50"
+        width="16"
+        height="7"
+        rx="2.2"
+        fill={baseFill}
+        stroke={strokeColor}
+        strokeWidth="2.6"
+      />
+      <line x1="25" y1="53.5" x2="39" y2="53.5" stroke={strokeColor} strokeWidth="2.2" />
+      <path
+        d="M27.5 57H36.5C36.5 59.4 34.5 61 32 61C29.5 61 27.5 59.4 27.5 57Z"
+        fill={baseFill}
+        stroke={strokeColor}
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
 
 function formatHoraPeru(isoStr) {
   if (!isoStr) return '--:--'
@@ -409,9 +487,9 @@ export default function Dashboard({ user, onLogout }) {
                     <div className="quick-block featured">
                       <div className="quick-block-head">
                         <div>
-                          <div className="quick-block-title">Cochera (GPIO 25)</div>
+                          <div className="quick-block-title">Puerta de Cochera</div>
                           <div className="quick-block-sub">
-                            {esp1.cochera ? 'ABIERTA (110°)' : 'CERRADA (0°)'}
+                            {esp1.cochera ? 'Abierta' : 'Cerrada'}
                           </div>
                         </div>
                         {esp1.cochera ? (
@@ -442,10 +520,10 @@ export default function Dashboard({ user, onLogout }) {
                       <div className="quick-block-head">
                         <div>
                           <div className="quick-block-title">
-                            {esp1.alarma || !esp1.magnet ? '¡Acceso No Autorizado!' : 'Puerta y Alarma'}
+                            {esp1.alarma || !esp1.magnet ? '¡Acceso No Autorizado!' : 'Puerta Principal'}
                           </div>
                           <div className="quick-block-sub">
-                            Magnético G27: {esp1.magnet ? 'CERRADO' : 'ABIERTO'}
+                            Sensor: {esp1.magnet ? 'Cerrada' : 'Abierta'}
                           </div>
                         </div>
                         {esp1.alarma || !esp1.magnet ? (
@@ -458,9 +536,9 @@ export default function Dashboard({ user, onLogout }) {
                         <button
                           type="button"
                           className={esp1.alarma ? 'mini-btn ghost-dark' : 'mini-btn dark'}
-                          onClick={() => sendControl('esp32_1', 'beep', {}, 'Buzzer activado')}
+                          onClick={() => sendControl('esp32_1', 'beep', {}, 'Alarma probada')}
                         >
-                          <Volume2 size={14} /> Buzzer
+                          <Volume2 size={14} /> Alarma
                         </button>
                         {esp1.alarma || !esp1.magnet ? (
                           <button
@@ -487,7 +565,7 @@ export default function Dashboard({ user, onLogout }) {
                     <div className="quick-block">
                       <div className="quick-block-head">
                         <div>
-                          <div className="quick-block-title">Último UID RFID</div>
+                          <div className="quick-block-title">Última Tarjeta RFID</div>
                           <div className="quick-block-sub">{esp1.uid || 'Ninguna'}</div>
                         </div>
                         <CreditCard size={18} color="#71717a" />
@@ -615,37 +693,43 @@ export default function Dashboard({ user, onLogout }) {
                           <button
                             type="button"
                             className={`led-dot-btn ${esp1.l1 ? 'on' : ''}`}
-                            title="Piso 1 — LED 1 (GPIO 33)"
-                            onClick={() => sendControl('esp32_1', 'toggle_led', { led: 'l1' }, 'Piso 1 LED 1')}
-                          />
+                            title="Piso 1 — Entrada Principal"
+                            onClick={() => sendControl('esp32_1', 'toggle_led', { led: 'l1' }, 'Entrada Principal')}
+                          >
+                            <SmartBulbIcon on={Boolean(esp1.l1)} size={22} darkSurface />
+                          </button>
                           <button
                             type="button"
                             className={`led-dot-btn ${esp1.l2 ? 'on' : ''}`}
-                            title="Piso 1 — LED 2 (GPIO 32)"
-                            onClick={() => sendControl('esp32_1', 'toggle_led', { led: 'l2' }, 'Piso 1 LED 2')}
-                          />
+                            title="Piso 1 — Cochera"
+                            onClick={() => sendControl('esp32_1', 'toggle_led', { led: 'l2' }, 'Luz Cochera')}
+                          >
+                            <SmartBulbIcon on={Boolean(esp1.l2)} size={22} darkSurface />
+                          </button>
                         </div>
                       </div>
 
                       {[2, 3, 4].map((piso) => (
                         <div key={piso} className="led-matrix-row">
-                          <span className="led-floor-tag">Piso {piso}</span>
+                          <span className="led-floor-tag">Depto. {piso - 1}</span>
                           <div className="led-dots-group">
                             {ESP2_PIN_MAP.filter((p) => p.piso === piso).map((item) => (
                               <button
                                 key={item.idx}
                                 type="button"
                                 className={`led-dot-btn ${esp2Leds[item.idx] ? 'on' : ''}`}
-                                title={`Piso ${piso} — LED ${item.num} (G${item.gpio})`}
+                                title={`Depto. ${item.depto} — ${item.room}`}
                                 onClick={() =>
                                   sendControl(
                                     'esp32_2',
                                     'toggle_led',
                                     { idx: item.idx },
-                                    `Piso ${piso} LED ${item.num}`,
+                                    `Depto. ${item.depto} — ${item.room}`,
                                   )
                                 }
-                              />
+                              >
+                                <SmartBulbIcon on={Boolean(esp2Leds[item.idx])} size={22} darkSurface />
+                              </button>
                             ))}
                           </div>
                         </div>
@@ -656,16 +740,16 @@ export default function Dashboard({ user, onLogout }) {
                       <button
                         type="button"
                         className="mini-btn gold"
-                        onClick={() => sendControl('esp32_2', 'all_leds', { state: true }, 'Pisos 2–4 ON')}
+                        onClick={() => sendControl('esp32_2', 'all_leds', { state: true }, 'Deptos. ON')}
                       >
-                        Pisos 2–4 ON
+                        Deptos. ON
                       </button>
                       <button
                         type="button"
                         className="mini-btn ghost-dark"
-                        onClick={() => sendControl('esp32_2', 'all_leds', { state: false }, 'Pisos 2–4 OFF')}
+                        onClick={() => sendControl('esp32_2', 'all_leds', { state: false }, 'Deptos. OFF')}
                       >
-                        Pisos 2–4 OFF
+                        Deptos. OFF
                       </button>
                     </div>
                   </div>
@@ -725,105 +809,170 @@ export default function Dashboard({ user, onLogout }) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.24 }}
-                className="floors-grid"
+                style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}
               >
-                <div className="bento-card">
-                  <div className="card-top-row">
-                    <div>
-                      <h2 className="card-title">Piso 1 — ESP32 #1</h2>
-                      <span style={{ fontSize: '0.78rem', color: '#71717a' }}>
-                        IP: {devices.esp32_1?.ip_local || '10.171.215.100'} · G33, G32
-                      </span>
-                    </div>
-                    <div className="btn-pair">
-                      <button
-                        type="button"
-                        className="mini-btn gold"
-                        onClick={() => sendControl('esp32_1', 'all_leds', { state: true }, 'Piso 1 ON')}
-                      >
-                        ON
-                      </button>
-                      <button
-                        type="button"
-                        className="mini-btn soft"
-                        onClick={() => sendControl('esp32_1', 'all_leds', { state: false }, 'Piso 1 OFF')}
-                      >
-                        OFF
-                      </button>
-                    </div>
+                <div className="lights-toolbar">
+                  <div>
+                    <h2 className="card-title">Control de Iluminación por Ambiente</h2>
+                    <span style={{ fontSize: '0.8rem', color: '#71717a' }}>
+                      {totalLightsOn} de 14 luces encendidas actualmente
+                    </span>
                   </div>
-                  <div className="led-control-grid">
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      className={`led-switch-btn ${esp1.l1 ? 'on' : ''}`}
-                      onClick={() => sendControl('esp32_1', 'toggle_led', { led: 'l1' }, 'Piso 1 LED 1')}
+                      className="mini-btn gold"
+                      onClick={() => {
+                        sendControl('esp32_1', 'all_leds', { state: true }, 'Edificio ON')
+                        sendControl('esp32_2', 'all_leds', { state: true })
+                      }}
                     >
-                      <span>LED 1 (G33)</span>
-                      <span className="led-pill-tag">{esp1.l1 ? 'ON' : 'OFF'}</span>
+                      <Lightbulb size={15} /> Encender Todo
                     </button>
                     <button
                       type="button"
-                      className={`led-switch-btn ${esp1.l2 ? 'on' : ''}`}
-                      onClick={() => sendControl('esp32_1', 'toggle_led', { led: 'l2' }, 'Piso 1 LED 2')}
+                      className="mini-btn soft"
+                      onClick={() => {
+                        sendControl('esp32_1', 'all_leds', { state: false }, 'Edificio OFF')
+                        sendControl('esp32_2', 'all_leds', { state: false })
+                      }}
                     >
-                      <span>LED 2 (G32)</span>
-                      <span className="led-pill-tag">{esp1.l2 ? 'ON' : 'OFF'}</span>
+                      Apagar Todo
                     </button>
                   </div>
                 </div>
 
-                {[2, 3, 4].map((piso) => (
-                  <div key={piso} className="bento-card">
+                <div className="floors-grid">
+                  {/* Piso 1: Entrada Principal y Cochera */}
+                  <div className="bento-card">
                     <div className="card-top-row">
                       <div>
-                        <h2 className="card-title">
-                          Depto. {piso - 1} (Piso {piso}) — ESP32 #2
-                        </h2>
+                        <h2 className="card-title">Piso 1 — Áreas Comunes</h2>
                         <span style={{ fontSize: '0.78rem', color: '#71717a' }}>
-                          IP: {devices.esp32_2?.ip_local || '10.171.215.239'}
+                          Entrada Principal y Cochera
                         </span>
                       </div>
                       <div className="btn-pair">
                         <button
                           type="button"
                           className="mini-btn gold"
-                          onClick={() => sendControl('esp32_2', 'floor', { piso, state: true }, `Piso ${piso} ON`)}
+                          onClick={() => sendControl('esp32_1', 'all_leds', { state: true }, 'Piso 1 encendido')}
                         >
                           ON
                         </button>
                         <button
                           type="button"
                           className="mini-btn soft"
-                          onClick={() => sendControl('esp32_2', 'floor', { piso, state: false }, `Piso ${piso} OFF`)}
+                          onClick={() => sendControl('esp32_1', 'all_leds', { state: false }, 'Piso 1 apagado')}
                         >
                           OFF
                         </button>
                       </div>
                     </div>
                     <div className="led-control-grid">
-                      {ESP2_PIN_MAP.filter((p) => p.piso === piso).map((item) => (
-                        <button
-                          key={item.idx}
-                          type="button"
-                          className={`led-switch-btn ${esp2Leds[item.idx] ? 'on' : ''}`}
-                          onClick={() =>
-                            sendControl(
-                              'esp32_2',
-                              'toggle_led',
-                              { idx: item.idx },
-                              `Piso ${piso} LED ${item.num}`,
-                            )
-                          }
-                        >
-                          <span>
-                            LED {item.num} (G{item.gpio})
-                          </span>
-                          <span className="led-pill-tag">{esp2Leds[item.idx] ? 'ON' : 'OFF'}</span>
-                        </button>
-                      ))}
+                      {PISO1_ROOMS.map((item) => {
+                        const isOn = Boolean(esp1[item.key])
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            className={`led-switch-btn ${isOn ? 'on' : ''}`}
+                            onClick={() =>
+                              sendControl('esp32_1', 'toggle_led', { led: item.key }, item.room)
+                            }
+                          >
+                            <span className="room-btn-left">
+                              <span className="bulb-circle">
+                                <SmartBulbIcon on={isOn} size={32} darkSurface={isOn} />
+                              </span>
+                              <span className="room-meta">
+                                <span>{item.room}</span>
+                                <span>{isOn ? 'Encendida' : 'Apagada'}</span>
+                              </span>
+                            </span>
+                            <span className="toggle-pill-track" aria-hidden="true">
+                              <span className="toggle-pill-thumb" />
+                            </span>
+                          </button>
+                        )
+                      })}
                     </div>
                   </div>
-                ))}
+
+                  {/* Pisos 2, 3 y 4: Departamentos 1, 2 y 3 (Sala, Cocina, Dormitorio, Baño) */}
+                  {[2, 3, 4].map((piso) => {
+                    const deptoNum = piso - 1
+                    const floorItems = ESP2_PIN_MAP.filter((p) => p.piso === piso)
+                    const floorOnCount = floorItems.filter((p) => esp2Leds[p.idx]).length
+                    return (
+                      <div key={piso} className="bento-card">
+                        <div className="card-top-row">
+                          <div>
+                            <h2 className="card-title">
+                              Depto. {deptoNum} — Piso {piso}
+                            </h2>
+                            <span style={{ fontSize: '0.78rem', color: '#71717a' }}>
+                              {floorOnCount}/4 ambientes encendidos
+                            </span>
+                          </div>
+                          <div className="btn-pair">
+                            <button
+                              type="button"
+                              className="mini-btn gold"
+                              onClick={() =>
+                                sendControl('esp32_2', 'floor', { piso, state: true }, `Depto. ${deptoNum} encendido`)
+                              }
+                            >
+                              ON
+                            </button>
+                            <button
+                              type="button"
+                              className="mini-btn soft"
+                              onClick={() =>
+                                sendControl('esp32_2', 'floor', { piso, state: false }, `Depto. ${deptoNum} apagado`)
+                              }
+                            >
+                              OFF
+                            </button>
+                          </div>
+                        </div>
+                        <div className="led-control-grid">
+                          {floorItems.map((item) => {
+                            const isOn = Boolean(esp2Leds[item.idx])
+                            return (
+                              <button
+                                key={item.idx}
+                                type="button"
+                                className={`led-switch-btn ${isOn ? 'on' : ''}`}
+                                onClick={() =>
+                                  sendControl(
+                                    'esp32_2',
+                                    'toggle_led',
+                                    { idx: item.idx },
+                                    `Depto. ${deptoNum} — ${item.room}`,
+                                  )
+                                }
+                              >
+                                <span className="room-btn-left">
+                                  <span className="bulb-circle">
+                                    <SmartBulbIcon on={isOn} size={32} darkSurface={isOn} />
+                                  </span>
+                                  <span className="room-meta">
+                                    <span>{item.room}</span>
+                                    <span>{isOn ? 'Encendida' : 'Apagada'}</span>
+                                  </span>
+                                </span>
+                                <span className="toggle-pill-track" aria-hidden="true">
+                                  <span className="toggle-pill-thumb" />
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               </motion.section>
             )}
 
