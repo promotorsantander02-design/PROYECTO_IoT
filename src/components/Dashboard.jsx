@@ -1,23 +1,26 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  LayoutDashboard,
-  LogOut,
+  Building2,
+  LayoutGrid,
+  Lightbulb,
+  ShieldCheck,
+  ShieldAlert,
+  Camera,
+  CameraOff,
+  Cloud,
+  User,
   Settings,
+  LogOut,
   ArrowUpRight,
   Search,
-  Lightbulb,
-  ShieldAlert,
-  ShieldCheck,
-  Camera,
-  DoorOpen,
   DoorClosed,
-  Volume2,
+  DoorOpen,
   CreditCard,
-  RefreshCw,
+  Volume2,
   Flashlight,
-  ExternalLink,
-  Cpu,
+  RefreshCw,
+  Power,
   CheckCircle2,
   X,
 } from 'lucide-react'
@@ -39,89 +42,16 @@ const ESP2_PIN_MAP = [
 ]
 
 const PISO1_ROOMS = [
-  { key: 'l1', room: 'Entrada Principal' },
+  { key: 'l1', room: 'Entrada principal' },
   { key: 'l2', room: 'Cochera' },
 ]
 
 const TABS = [
-  { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
+  { id: 'resumen', label: 'Resumen', icon: LayoutGrid },
   { id: 'iluminacion', label: 'Iluminación', icon: Lightbulb },
   { id: 'seguridad', label: 'Seguridad', icon: ShieldCheck },
   { id: 'camara', label: 'Cámara', icon: Camera },
 ]
-
-function SmartBulbIcon({ on = false, size = 32, darkSurface = false }) {
-  const strokeColor = darkSurface ? (on ? '#f8ce46' : '#71717a') : '#18181b'
-  const glassFill = on ? '#f8ce46' : darkSurface ? '#2e2e34' : '#e4e4e7'
-  const filamentColor = on ? '#d97706' : darkSurface ? '#52525b' : '#9ca3af'
-  const baseFill = on ? '#71717a' : darkSurface ? '#3f3f46' : '#a1a1aa'
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      fill="none"
-      className={`smart-bulb-svg ${on ? 'is-on' : ''}`}
-      aria-hidden="true"
-    >
-      {/* Rayos de luz al encenderse */}
-      <g
-        className="bulb-rays"
-        stroke={darkSurface ? '#f8ce46' : '#18181b'}
-        strokeWidth="3.2"
-        strokeLinecap="round"
-        style={{ opacity: on ? 1 : 0, transform: on ? 'scale(1)' : 'scale(0.8)' }}
-      >
-        <line x1="32" y1="4" x2="32" y2="10" />
-        <line x1="18" y1="8" x2="21" y2="13" />
-        <line x1="46" y1="8" x2="43" y2="13" />
-        <line x1="8" y1="18" x2="13" y2="21" />
-        <line x1="56" y1="18" x2="51" y2="21" />
-        <line x1="5" y1="32" x2="11" y2="32" />
-        <line x1="59" y1="32" x2="53" y2="32" />
-      </g>
-
-      {/* Bulbo principal */}
-      <path
-        d="M32 14C22.6 14 15 21.4 15 30.6C15 36.2 17.9 40.9 21.6 44.3C22.7 45.3 23.4 46.7 23.6 48.2L24 50H40L40.4 48.2C40.6 46.7 41.3 45.3 42.4 44.3C46.1 40.9 49 36.2 49 30.6C49 21.4 41.4 14 32 14Z"
-        fill={glassFill}
-        stroke={strokeColor}
-        strokeWidth="2.8"
-        strokeLinejoin="round"
-      />
-
-      {/* Filamento interior estilo espiral */}
-      <path
-        d="M29 50V39.5C29 36.5 25.5 35.5 25.5 38C25.5 40.2 28.5 40.5 32 40.5C35.5 40.5 38.5 40.2 38.5 38C38.5 35.5 35 36.5 35 39.5V50"
-        stroke={filamentColor}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-
-      {/* Casquillo metálico */}
-      <rect
-        x="24"
-        y="50"
-        width="16"
-        height="7"
-        rx="2.2"
-        fill={baseFill}
-        stroke={strokeColor}
-        strokeWidth="2.6"
-      />
-      <line x1="25" y1="53.5" x2="39" y2="53.5" stroke={strokeColor} strokeWidth="2.2" />
-      <path
-        d="M27.5 57H36.5C36.5 59.4 34.5 61 32 61C29.5 61 27.5 59.4 27.5 57Z"
-        fill={baseFill}
-        stroke={strokeColor}
-        strokeWidth="2.4"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
 
 function formatHoraPeru(isoStr) {
   if (!isoStr) return '--:--'
@@ -136,7 +66,7 @@ function formatHoraPeru(isoStr) {
 }
 
 function getSeverityLabel(tipo, severidad) {
-  if (tipo === 'ACCESO_NO_AUTORIZADO' || severidad === 'danger') return 'No Autorizado'
+  if (tipo === 'ACCESO_NO_AUTORIZADO' || severidad === 'danger') return 'No autorizado'
   if (tipo === 'ACCESO_RFID') return 'RFID OK'
   if (severidad === 'warning') return 'Alerta'
   if (severidad === 'success') return 'Autorizado'
@@ -151,6 +81,7 @@ export default function Dashboard({ user, onLogout }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [eventFilter, setEventFilter] = useState('TODOS')
   const [camPreviewOpen, setCamPreviewOpen] = useState(false)
+  const [camError, setCamError] = useState(false)
   const [camReloadKey, setCamReloadKey] = useState(0)
   const [configOpen, setConfigOpen] = useState(false)
   const [ipForm, setIpForm] = useState({ esp32_1_ip: '', esp32_2_ip: '', esp32_cam_ip: '' })
@@ -194,12 +125,12 @@ export default function Dashboard({ user, onLogout }) {
       setIpForm({
         esp32_1_ip: devices.esp32_1?.ip_local || '10.171.215.100',
         esp32_2_ip: devices.esp32_2?.ip_local || '10.171.215.239',
-        esp32_cam_ip: devices.esp32_cam?.ip_local || '10.171.215.2',
+        esp32_cam_ip: devices.esp32_cam?.ip_local || '10.221.37.2',
       })
     }
   }, [configOpen, devices])
 
-  // Envía el comando directo desde el navegador hacia la IP local del ESP32 (funciona incluso desde Vercel estando en la misma WiFi)
+  // Control directo LAN desde navegador (funciona incluso desde Vercel en la misma WiFi)
   const fireBrowserLanCommand = (device, action, params = {}) => {
     try {
       const ip = devices[device]?.ip_local
@@ -258,13 +189,7 @@ export default function Dashboard({ user, onLogout }) {
         setDevices(data.devices || {})
         setEvents(data.events || [])
         fetchState()
-        if (label) {
-          showToast(
-            data.hardware_synced
-              ? `${label} · ESP32 + TiDB Cloud`
-              : `${label} · Guardado en TiDB Cloud`,
-          )
-        }
+        if (label) showToast(`${label} · Guardado en TiDB Cloud`)
       }
     } catch {
       showToast('Error de conexión con el servidor.')
@@ -288,7 +213,7 @@ export default function Dashboard({ user, onLogout }) {
       if (res.ok) {
         setDevices(data.devices || {})
         setConfigOpen(false)
-        showToast('IPs de los 3 nodos actualizadas en TiDB Cloud.')
+        showToast('IPs guardadas en TiDB Cloud.')
       }
     } catch {
       showToast('No se pudo guardar la configuración.')
@@ -307,12 +232,14 @@ export default function Dashboard({ user, onLogout }) {
     ? devices.esp32_2.estado.leds
     : new Array(12).fill(false)
   const espCam = devices.esp32_cam?.estado || { flash: false, stream_port: 81 }
-  const camIp = devices.esp32_cam?.ip_local || '10.171.215.2'
+  const camIp = devices.esp32_cam?.ip_local || '10.221.37.2'
   const camStreamUrl = `http://${camIp}:81/stream?t=${camReloadKey}`
 
-  const totalLightsOn = (esp1.l1 ? 1 : 0) + (esp1.l2 ? 1 : 0) + esp2Leds.filter(Boolean).length
+  const piso1On = (esp1.l1 ? 1 : 0) + (esp1.l2 ? 1 : 0)
+  const totalLightsOn = piso1On + esp2Leds.filter(Boolean).length
   const totalLightsOff = 14 - totalLightsOn
   const lightsPercent = Math.round((totalLightsOn / 14) * 100)
+  const isAlarm = Boolean(esp1.alarma || !esp1.magnet)
 
   const filteredEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -328,187 +255,284 @@ export default function Dashboard({ user, onLogout }) {
     })
   }, [events, searchQuery, eventFilter])
 
-  const firstName = (user?.nombre_completo || user?.usuario || 'Usuario').split(' ')[0]
+  const activeTabLabel = TABS.find((t) => t.id === activeTab)?.label || 'Resumen'
+  const displayName = user?.nombre_completo || user?.usuario || 'Administrador'
+
+  const openCameraTab = () => {
+    setActiveTab('camara')
+    setCamError(false)
+    setCamPreviewOpen(true)
+    setCamReloadKey((k) => k + 1)
+  }
 
   return (
-    <div className="dash-viewport">
-      <div className="dash-layout">
-        {/* ==================== BARRA LATERAL IZQUIERDA ==================== */}
-        <aside className="dash-sidebar" aria-label="Menú lateral">
-          <div className="sidebar-brand">
-            <span className="brand-dot" />
-            <span>Edificio IoT</span>
+    <div className="dash-shell">
+      {/* ==================== BARRA LATERAL OSCURA ==================== */}
+      <aside className="dash-sidebar" aria-label="Menú lateral">
+        <div className="sidebar-brand">
+          <span className="brand-icon-box">
+            <Building2 size={19} strokeWidth={2} />
+          </span>
+          <div className="brand-text">
+            <strong>Edificio IoT</strong>
+            <span>CENTRO DE CONTROL</span>
           </div>
+        </div>
 
-          <nav className="sidebar-nav" aria-label="Navegación principal">
-            <span className="sidebar-section-label">Módulos</span>
-            {TABS.map((tab) => {
-              const Icon = tab.icon
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={`sidebar-nav-btn ${activeTab === tab.id ? 'active' : ''}`}
-                  onClick={() => setActiveTab(tab.id)}
-                >
-                  <Icon size={17} />
-                  <span>{tab.label}</span>
-                  {tab.id === 'seguridad' && stats.total_alertas > 0 && (
-                    <span className="sidebar-badge">{stats.total_alertas}</span>
-                  )}
-                </button>
-              )
-            })}
-          </nav>
-
-          <div className="sidebar-footer">
-            <div className="sidebar-user-card">
-              <span className="sidebar-avatar">
-                {(firstName || 'A').charAt(0).toUpperCase()}
-              </span>
-              <div className="sidebar-user-info">
-                <strong>{firstName}</strong>
-                <span>{user?.rol || 'usuario'}</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="sidebar-nav-btn"
-              onClick={() => setConfigOpen(true)}
-            >
-              <Settings size={17} />
-              <span>Config. IPs</span>
-            </button>
-
-            <button
-              type="button"
-              className="sidebar-nav-btn logout-btn"
-              onClick={onLogout}
-            >
-              <LogOut size={17} />
-              <span>Cerrar Sesión</span>
-            </button>
-          </div>
-        </aside>
-
-        {/* ==================== CONTENIDO PRINCIPAL ==================== */}
-        <div className="dash-container">
-          <section className="hero-section">
-            <div className="hero-title-row">
-              <div>
-                <h1 className="hero-greeting">Hola, {firstName}</h1>
-                <p className="hero-sub">
-                  2 ESP32 + ESP32-CAM · Eventos y accesos sincronizados con TiDB Cloud
-                </p>
-              </div>
-            </div>
-
-            <div className="hero-metrics-row">
-              <div className="pill-bars">
-                <div className="pill-bar-col" style={{ flex: 2 }}>
-                  <span className="pill-bar-label">Iluminación</span>
-                  <div className="pill-bar-track dark">
-                    {lightsPercent}% · {totalLightsOn}/14 LEDs
-                  </div>
-                </div>
-                <div className="pill-bar-col" style={{ flex: 1.3 }}>
-                  <span className="pill-bar-label">Seguridad</span>
-                  <div className={`pill-bar-track ${esp1.alarma || !esp1.magnet ? 'danger' : 'gold'}`}>
-                    {esp1.alarma || !esp1.magnet ? '¡Alerta!' : 'Seguro'}
-                  </div>
-                </div>
-                <div className="pill-bar-col" style={{ flex: 1.2 }}>
-                  <span className="pill-bar-label">Cochera</span>
-                  <div className="pill-bar-track hatched">
-                    {esp1.cochera ? 'Abierta' : 'Cerrada'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="big-kpis">
-                <div className="big-kpi-item">
-                  <span className="big-kpi-icon">
-                    <Lightbulb size={18} />
-                  </span>
-                  <div>
-                    <span className="big-kpi-value">{totalLightsOn}</span>
-                    <span className="big-kpi-label">Luces ON</span>
-                  </div>
-                </div>
-                <div className="big-kpi-item">
-                  <span className="big-kpi-icon">
-                    <CreditCard size={18} />
-                  </span>
-                  <div>
-                    <span className="big-kpi-value">{stats.total_rfid}</span>
-                    <span className="big-kpi-label">Accesos RFID</span>
-                  </div>
-                </div>
-                <div className="big-kpi-item">
-                  <span className="big-kpi-icon">
-                    <ShieldAlert size={18} />
-                  </span>
-                  <div>
-                    <span className="big-kpi-value">{stats.total_alertas}</span>
-                    <span className="big-kpi-label">Alertas</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <AnimatePresence mode="wait">
-            {/* ==================== TAB: RESUMEN (LIMPIO Y ORDENADO) ==================== */}
-            {activeTab === 'resumen' && (
-              <motion.section
-                key="resumen"
-                className="bento-grid"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.24 }}
+        <nav className="sidebar-nav" aria-label="Módulos">
+          <span className="sidebar-section-label">MÓDULOS</span>
+          {TABS.map((tab) => {
+            const Icon = tab.icon
+            const isActive = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                className={`sidebar-nav-btn ${isActive ? 'active' : ''}`}
+                onClick={() => setActiveTab(tab.id)}
               >
-                {/* COL 1: Control de Acceso y Seguridad (ESP32 #1) */}
-                <div className="bento-card">
-                  <div className="card-top-row">
-                    <h2 className="card-title">Control de Acceso</h2>
-                    <button
-                      type="button"
-                      className="circle-arrow"
-                      onClick={() => setActiveTab('seguridad')}
-                      title="Ir a Seguridad"
-                    >
-                      <ArrowUpRight size={16} />
-                    </button>
+                <Icon size={16} strokeWidth={1.9} />
+                <span>{tab.label}</span>
+                {tab.id === 'seguridad' && stats.total_alertas > 0 ? (
+                  <span className="sidebar-alert-badge">{stats.total_alertas}</span>
+                ) : (
+                  isActive && <span className="active-gold-dot" />
+                )}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="sidebar-user-row">
+            <span className="sidebar-user-avatar">
+              <User size={15} />
+            </span>
+            <div className="sidebar-user-meta">
+              <strong>{displayName}</strong>
+              <span>Cuenta de gestión</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="sidebar-nav-btn"
+            onClick={() => setConfigOpen(true)}
+          >
+            <Settings size={15} />
+            <span>Config. IPs</span>
+          </button>
+
+          <button type="button" className="sidebar-nav-btn" onClick={onLogout}>
+            <LogOut size={15} />
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* ==================== ÁREA PRINCIPAL ==================== */}
+      <div className="dash-main">
+        <header className="dash-topbar">
+          <div className="topbar-crumb">
+            <span>Operaciones</span>
+            <span>/</span>
+            <strong>{activeTabLabel}</strong>
+          </div>
+          <div className="topbar-cloud">
+            <Cloud size={15} />
+            <span>TiDB Cloud</span>
+          </div>
+        </header>
+
+        <main className="dash-content">
+          <AnimatePresence mode="wait">
+            {/* ==================== 01 / RESUMEN ==================== */}
+            {activeTab === 'resumen' && (
+              <motion.div
+                key="resumen"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}
+              >
+                <div className="page-head">
+                  <div>
+                    <div className="page-kicker">01 / VISTA GENERAL</div>
+                    <h1 className="page-title">Estado del edificio</h1>
+                    <p className="page-sub">
+                      Supervisa la iluminación, los accesos y la actividad reciente.
+                    </p>
+                  </div>
+                  <span className={`status-pill ${isAlarm ? 'danger' : 'safe'}`}>
+                    {isAlarm ? <ShieldAlert size={14} /> : <ShieldCheck size={14} />}
+                    <span>{isAlarm ? 'Alerta activa' : 'Edificio seguro'}</span>
+                  </span>
+                </div>
+
+                {/* 4 KPI Cards */}
+                <div className="kpi-grid-4">
+                  <div className="kpi-card">
+                    <div className="kpi-card-top">
+                      <span className="kpi-label">Luces encendidas</span>
+                      <span className="kpi-icon-badge gold">
+                        <Lightbulb size={15} />
+                      </span>
+                    </div>
+                    <div className="kpi-value">{totalLightsOn} / 14</div>
+                    <div className="kpi-sub">{lightsPercent} % del total</div>
                   </div>
 
-                  <div className="quick-timeline">
-                    <div className="quick-block featured">
-                      <div className="quick-block-head">
-                        <div>
-                          <div className="quick-block-title">Puerta de Cochera</div>
-                          <div className="quick-block-sub">
-                            {esp1.cochera ? 'Abierta' : 'Cerrada'}
-                          </div>
-                        </div>
-                        {esp1.cochera ? (
-                          <DoorOpen size={20} color="#f5cc4d" />
-                        ) : (
-                          <DoorClosed size={20} color="#a1a1aa" />
-                        )}
+                  <div className="kpi-card">
+                    <div className="kpi-card-top">
+                      <span className="kpi-label">Accesos RFID</span>
+                      <span className="kpi-icon-badge neutral">
+                        <CreditCard size={15} />
+                      </span>
+                    </div>
+                    <div className="kpi-value">{stats.total_rfid}</div>
+                    <div className="kpi-sub">Lecturas registradas</div>
+                  </div>
+
+                  <div className="kpi-card">
+                    <div className="kpi-card-top">
+                      <span className="kpi-label">Alertas</span>
+                      <span className="kpi-icon-badge rose">
+                        <ShieldAlert size={15} />
+                      </span>
+                    </div>
+                    <div className="kpi-value">{stats.total_alertas}</div>
+                    <div className="kpi-sub">Registradas en seguridad</div>
+                  </div>
+
+                  <div className="kpi-card">
+                    <div className="kpi-card-top">
+                      <span className="kpi-label">Cochera</span>
+                      <span className="kpi-icon-badge sage">
+                        {esp1.cochera ? <DoorOpen size={15} /> : <DoorClosed size={15} />}
+                      </span>
+                    </div>
+                    <div className="kpi-value">{esp1.cochera ? 'Abierta' : 'Cerrada'}</div>
+                    <div className="kpi-sub">
+                      Sensor magnético G27 {esp1.magnet ? 'cerrado' : 'abierto'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Middle Row: Luces del edificio (Dark) + Control de acceso */}
+                <div className="split-2-1">
+                  <section className="editorial-card dark">
+                    <div className="card-header">
+                      <div>
+                        <div className="card-kicker">ILUMINACIÓN · PISOS 1–4</div>
+                        <h2 className="card-serif-title">Luces del edificio</h2>
                       </div>
-                      <div className="btn-pair">
+                      <button
+                        type="button"
+                        className="btn btn-dark-outline"
+                        onClick={() => setActiveTab('iluminacion')}
+                      >
+                        <span>Iluminación</span>
+                        <ArrowUpRight size={14} />
+                      </button>
+                    </div>
+
+                    <div className="lights-hero-body">
+                      <div>
+                        <div className="lights-big-count">{totalLightsOn} de 14</div>
+                        <div className="lights-big-sub">
+                          Encendidas · {totalLightsOff} apagadas
+                        </div>
+                        <div className="lights-legend">
+                          <span>
+                            <i className="legend-dot" style={{ background: '#dfc072' }} />
+                            Encendida
+                          </span>
+                          <span>
+                            <i className="legend-dot" style={{ background: '#53554d' }} />
+                            Apagada
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="floor-bars-list">
+                        {[4, 3, 2].map((piso) => {
+                          const items = ESP2_PIN_MAP.filter((p) => p.piso === piso)
+                          const onCount = items.filter((p) => esp2Leds[p.idx]).length
+                          return (
+                            <div key={piso} className="floor-bar-row">
+                              <span className="floor-bar-name">Piso {piso}</span>
+                              <div className="floor-bar-dots">
+                                {items.map((item) => (
+                                  <button
+                                    key={item.idx}
+                                    type="button"
+                                    className={`matrix-dot-btn ${esp2Leds[item.idx] ? 'on' : ''}`}
+                                    title={`Depto. ${item.depto} (Piso ${piso}) — ${item.room}`}
+                                    onClick={() =>
+                                      sendControl(
+                                        'esp32_2',
+                                        'toggle_led',
+                                        { idx: item.idx },
+                                        `Depto. ${item.depto} — ${item.room}`,
+                                      )
+                                    }
+                                  />
+                                ))}
+                              </div>
+                              <span className="floor-bar-count">{onCount} / 4</span>
+                            </div>
+                          )
+                        })}
+
+                        <div className="floor-bar-row">
+                          <span className="floor-bar-name">Piso 1</span>
+                          <div className="floor-bar-dots">
+                            {PISO1_ROOMS.map((item) => (
+                              <button
+                                key={item.key}
+                                type="button"
+                                className={`matrix-dot-btn ${esp1[item.key] ? 'on' : ''}`}
+                                title={`Piso 1 — ${item.room}`}
+                                onClick={() =>
+                                  sendControl('esp32_1', 'toggle_led', { led: item.key }, item.room)
+                                }
+                              />
+                            ))}
+                          </div>
+                          <span className="floor-bar-count">{piso1On} / 2</span>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="editorial-card">
+                    <div className="card-header">
+                      <h2 className="card-serif-title">Control de acceso</h2>
+                      <span className={`status-pill ${esp1.magnet ? 'safe' : 'danger'}`}>
+                        {esp1.magnet ? <ShieldCheck size={13} /> : <ShieldAlert size={13} />}
+                        <span>G27 {esp1.magnet ? 'cerrado' : 'abierto'}</span>
+                      </span>
+                    </div>
+
+                    <div className="access-row">
+                      <div className="access-row-info">
+                        <strong>Cochera</strong>
+                        <span>
+                          {esp1.cochera ? 'Abierta (110°)' : 'Cerrada (0°)'} · GPIO 25
+                        </span>
+                      </div>
+                      <div className="access-btn-group">
                         <button
                           type="button"
-                          className="mini-btn gold"
+                          className="btn btn-gold"
                           onClick={() => sendControl('esp32_1', 'cochera', { open: true }, 'Cochera abierta')}
                         >
                           Abrir
                         </button>
                         <button
                           type="button"
-                          className="mini-btn ghost-dark"
+                          className="btn btn-outline"
                           onClick={() => sendControl('esp32_1', 'cochera', { open: false }, 'Cochera cerrada')}
                         >
                           Cerrar
@@ -516,34 +540,23 @@ export default function Dashboard({ user, onLogout }) {
                       </div>
                     </div>
 
-                    <div className={`quick-block ${esp1.alarma || !esp1.magnet ? 'alert-active' : ''}`}>
-                      <div className="quick-block-head">
-                        <div>
-                          <div className="quick-block-title">
-                            {esp1.alarma || !esp1.magnet ? '¡Acceso No Autorizado!' : 'Puerta Principal'}
-                          </div>
-                          <div className="quick-block-sub">
-                            Sensor: {esp1.magnet ? 'Cerrada' : 'Abierta'}
-                          </div>
-                        </div>
-                        {esp1.alarma || !esp1.magnet ? (
-                          <ShieldAlert size={20} />
-                        ) : (
-                          <ShieldCheck size={20} color="#16a34a" />
-                        )}
+                    <div className="access-row">
+                      <div className="access-row-info">
+                        <strong>Puerta y alarma</strong>
+                        <span>{isAlarm ? 'Alarma activa' : 'Sin incidencias'}</span>
                       </div>
-                      <div className="btn-pair">
+                      <div className="access-btn-group">
                         <button
                           type="button"
-                          className={esp1.alarma ? 'mini-btn ghost-dark' : 'mini-btn dark'}
-                          onClick={() => sendControl('esp32_1', 'beep', {}, 'Alarma probada')}
+                          className="btn btn-outline"
+                          onClick={() => sendControl('esp32_1', 'beep', {}, 'Buzzer activado')}
                         >
-                          <Volume2 size={14} /> Alarma
+                          Buzzer
                         </button>
-                        {esp1.alarma || !esp1.magnet ? (
+                        {isAlarm ? (
                           <button
                             type="button"
-                            className="mini-btn gold"
+                            className="btn btn-gold"
                             onClick={() => sendControl('esp32_1', 'clear_alarm', {}, 'Alarma silenciada')}
                           >
                             Silenciar
@@ -551,399 +564,336 @@ export default function Dashboard({ user, onLogout }) {
                         ) : (
                           <button
                             type="button"
-                            className="mini-btn danger"
+                            className="btn btn-rose"
                             onClick={() =>
                               sendControl('esp32_1', 'simulate_unauthorized', {}, 'Alerta registrada')
                             }
                           >
-                            Probar Alerta
+                            Probar alerta
                           </button>
                         )}
                       </div>
                     </div>
 
-                    <div className="quick-block">
-                      <div className="quick-block-head">
-                        <div>
-                          <div className="quick-block-title">Última Tarjeta RFID</div>
-                          <div className="quick-block-sub">{esp1.uid || 'Ninguna'}</div>
-                        </div>
-                        <CreditCard size={18} color="#71717a" />
+                    <div className="access-row">
+                      <div className="access-row-info">
+                        <span>Último UID RFID</span>
                       </div>
+                      <span className="uid-mono">{esp1.uid || 'Ninguna'}</span>
                     </div>
-                  </div>
+                  </section>
                 </div>
 
-                {/* COL 2: Registro de Eventos y Accesos (TiDB Cloud) */}
-                <div className="bento-card">
-                  <div className="card-top-row">
-                    <h2 className="card-title">Registro de Eventos</h2>
-                    <div className="search-pill">
-                      <Search size={14} color="#8c8c94" />
-                      <input
-                        type="text"
-                        placeholder="Buscar evento o UID..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="filter-pills-row">
-                    {[
-                      { id: 'TODOS', label: 'Todos' },
-                      { id: 'ACCESO_NO_AUTORIZADO', label: 'No Autorizados' },
-                      { id: 'ACCESO_RFID', label: 'RFID' },
-                      { id: 'COCHERA', label: 'Cochera' },
-                      { id: 'ILUMINACION', label: 'Luces' },
-                    ].map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        className={`filter-chip-btn ${eventFilter === f.id ? 'active' : ''}`}
-                        onClick={() => setEventFilter(f.id)}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="events-table-wrap">
-                    <table className="events-table">
-                      <thead>
-                        <tr>
-                          <th>Evento</th>
-                          <th>Origen</th>
-                          <th>Hora</th>
-                          <th>Estado</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredEvents.slice(0, 7).map((ev) => (
-                          <tr key={ev.id}>
-                            <td style={{ maxWidth: '280px' }}>
-                              <div style={{ fontWeight: 500 }}>{ev.descripcion}</div>
-                              {ev.uid_rfid && (
-                                <span style={{ fontSize: '0.73rem', color: '#71717a' }}>
-                                  UID: {ev.uid_rfid}
-                                </span>
-                              )}
-                            </td>
-                            <td style={{ fontSize: '0.78rem', color: '#52525b', whiteSpace: 'nowrap' }}>
-                              {ev.origen}
-                            </td>
-                            <td style={{ fontSize: '0.78rem', color: '#71717a', whiteSpace: 'nowrap' }}>
-                              {formatHoraPeru(ev.creado_en)}
-                            </td>
-                            <td>
-                              <span className={`status-chip ${ev.severidad || 'info'}`}>
-                                {getSeverityLabel(ev.tipo, ev.severidad)}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                        {filteredEvents.length === 0 && (
-                          <tr>
-                            <td colSpan={4} style={{ textAlign: 'center', color: '#8c8c94', padding: '1.5rem' }}>
-                              No hay eventos con este filtro.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* COL 3: Matriz Oscura de 14 LEDs + Acceso Rápido Cámara */}
-                <div className="bento-col-stack">
-                  <div className="bento-card dark-card">
-                    <div className="card-top-row">
-                      <h2 className="card-title">Iluminación Pisos 1–4</h2>
-                      <button
-                        type="button"
-                        className="circle-arrow"
-                        onClick={() => setActiveTab('iluminacion')}
-                        title="Ver todos los pisos"
-                      >
-                        <ArrowUpRight size={16} />
-                      </button>
-                    </div>
-
-                    <div className="dark-stats-row">
-                      <div>
-                        <span className="dark-stat-num">
-                          {totalLightsOn}
-                          <span style={{ color: '#f5cc4d', fontSize: '1rem' }}>↗</span>
-                        </span>
-                        <span className="dark-stat-sub">Encendidas</span>
-                      </div>
-                      <div>
-                        <span className="dark-stat-num">
-                          {totalLightsOff}
-                          <span style={{ color: '#71717a', fontSize: '1rem' }}>↘</span>
-                        </span>
-                        <span className="dark-stat-sub">Apagadas</span>
+                {/* Bottom Row: Registro de eventos + Cámara de acceso */}
+                <div className="split-2-1">
+                  <section className="editorial-card">
+                    <div className="card-header" style={{ flexWrap: 'wrap' }}>
+                      <h2 className="card-serif-title">Registro de eventos</h2>
+                      <div className="search-input-box">
+                        <Search size={14} color="#9a968c" />
+                        <input
+                          type="text"
+                          placeholder="Buscar evento o UID..."
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                        />
                       </div>
                     </div>
 
-                    <div className="led-matrix-floors" style={{ marginBottom: '1rem' }}>
-                      <div className="led-matrix-row">
-                        <span className="led-floor-tag">Piso 1</span>
-                        <div className="led-dots-group">
-                          <button
-                            type="button"
-                            className={`led-dot-btn ${esp1.l1 ? 'on' : ''}`}
-                            title="Piso 1 — Entrada Principal"
-                            onClick={() => sendControl('esp32_1', 'toggle_led', { led: 'l1' }, 'Entrada Principal')}
-                          >
-                            <SmartBulbIcon on={Boolean(esp1.l1)} size={22} darkSurface />
-                          </button>
-                          <button
-                            type="button"
-                            className={`led-dot-btn ${esp1.l2 ? 'on' : ''}`}
-                            title="Piso 1 — Cochera"
-                            onClick={() => sendControl('esp32_1', 'toggle_led', { led: 'l2' }, 'Luz Cochera')}
-                          >
-                            <SmartBulbIcon on={Boolean(esp1.l2)} size={22} darkSurface />
-                          </button>
-                        </div>
-                      </div>
-
-                      {[2, 3, 4].map((piso) => (
-                        <div key={piso} className="led-matrix-row">
-                          <span className="led-floor-tag">Depto. {piso - 1}</span>
-                          <div className="led-dots-group">
-                            {ESP2_PIN_MAP.filter((p) => p.piso === piso).map((item) => (
-                              <button
-                                key={item.idx}
-                                type="button"
-                                className={`led-dot-btn ${esp2Leds[item.idx] ? 'on' : ''}`}
-                                title={`Depto. ${item.depto} — ${item.room}`}
-                                onClick={() =>
-                                  sendControl(
-                                    'esp32_2',
-                                    'toggle_led',
-                                    { idx: item.idx },
-                                    `Depto. ${item.depto} — ${item.room}`,
-                                  )
-                                }
-                              >
-                                <SmartBulbIcon on={Boolean(esp2Leds[item.idx])} size={22} darkSurface />
-                              </button>
-                            ))}
-                          </div>
-                        </div>
+                    <div className="filter-tabs-row">
+                      {[
+                        { id: 'TODOS', label: 'Todos' },
+                        { id: 'ACCESO_NO_AUTORIZADO', label: 'No autorizados' },
+                        { id: 'ACCESO_RFID', label: 'RFID' },
+                        { id: 'COCHERA', label: 'Cochera' },
+                        { id: 'ILUMINACION', label: 'Luces' },
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          className={`filter-tab-btn ${eventFilter === f.id ? 'active' : ''}`}
+                          onClick={() => setEventFilter(f.id)}
+                        >
+                          {f.label}
+                        </button>
                       ))}
                     </div>
 
-                    <div className="btn-pair">
-                      <button
-                        type="button"
-                        className="mini-btn gold"
-                        onClick={() => sendControl('esp32_2', 'all_leds', { state: true }, 'Deptos. ON')}
-                      >
-                        Deptos. ON
-                      </button>
-                      <button
-                        type="button"
-                        className="mini-btn ghost-dark"
-                        onClick={() => sendControl('esp32_2', 'all_leds', { state: false }, 'Deptos. OFF')}
-                      >
-                        Deptos. OFF
-                      </button>
+                    <div className="events-table-wrap">
+                      <table className="events-table">
+                        <thead>
+                          <tr>
+                            <th>Evento</th>
+                            <th>Origen</th>
+                            <th>Hora</th>
+                            <th>Estado</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredEvents.slice(0, 7).map((ev) => (
+                            <tr key={ev.id}>
+                              <td>
+                                <div>{ev.descripcion}</div>
+                                {ev.uid_rfid && (
+                                  <span style={{ fontSize: '0.7rem', color: '#8f8b81' }}>
+                                    UID: {ev.uid_rfid}
+                                  </span>
+                                )}
+                              </td>
+                              <td style={{ color: '#6f6c65', whiteSpace: 'nowrap' }}>{ev.origen}</td>
+                              <td style={{ color: '#8f8b81', whiteSpace: 'nowrap' }}>
+                                {formatHoraPeru(ev.creado_en)}
+                              </td>
+                              <td>
+                                <span className={`ev-badge ${ev.severidad || 'info'}`}>
+                                  {getSeverityLabel(ev.tipo, ev.severidad)}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                          {filteredEvents.length === 0 && (
+                            <tr>
+                              <td colSpan={4} style={{ textAlign: 'center', color: '#9a968c', padding: '1.5rem' }}>
+                                No hay eventos para este filtro.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
                     </div>
-                  </div>
+                  </section>
 
-                  {/* Tarjeta compacta Cámara de Acceso */}
-                  <div className="bento-card">
-                    <div className="card-top-row" style={{ marginBottom: '0.65rem' }}>
-                      <div>
-                        <h2 className="card-title">Cámara de Acceso</h2>
-                        <span style={{ fontSize: '0.75rem', color: '#71717a' }}>
-                          ESP32-CAM · {camIp}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className="circle-arrow"
-                        onClick={() => {
-                          setActiveTab('camara')
-                          setCamPreviewOpen(true)
-                        }}
-                        title="Abrir cámara"
-                      >
+                  <section className="editorial-card">
+                    <div className="card-header">
+                      <h2 className="card-serif-title">Cámara de acceso</h2>
+                      <span className="kpi-icon-badge neutral">
                         <Camera size={15} />
-                      </button>
+                      </span>
                     </div>
-                    <div className="btn-pair">
+
+                    <div className="cam-mini-screen" onClick={openCameraTab} role="button" tabIndex={0}>
+                      <Camera size={24} color="#dfc072" />
+                      <strong>Entrada principal</strong>
+                      <span>Abre el visor para ver la transmisión</span>
+                    </div>
+
+                    <div className="cam-mini-caption">ESP32-CAM · {camIp}</div>
+
+                    <div className="access-btn-group">
                       <button
                         type="button"
-                        className={`mini-btn ${espCam.flash ? 'gold' : 'dark'}`}
+                        className="btn btn-outline"
+                        style={{ flex: 1 }}
                         onClick={() =>
-                          sendControl('esp32_cam', 'toggle_flash', {}, `Flash ${espCam.flash ? 'OFF' : 'ON'}`)
+                          sendControl(
+                            'esp32_cam',
+                            'toggle_flash',
+                            {},
+                            `Flash ${espCam.flash ? 'apagado' : 'encendido'}`,
+                          )
                         }
                       >
-                        <Flashlight size={14} /> Flash {espCam.flash ? 'ON' : 'OFF'}
+                        <Flashlight size={14} />
+                        <span>Flash: {espCam.flash ? 'ON' : 'OFF'}</span>
                       </button>
                       <button
                         type="button"
-                        className="mini-btn soft"
+                        className="btn btn-gold"
+                        style={{ flex: 1 }}
+                        onClick={openCameraTab}
+                      >
+                        <ArrowUpRight size={14} />
+                        <span>Ver cámara</span>
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              </motion.div>
+            )}
+
+            {/* ==================== 02 / ILUMINACIÓN ==================== */}
+            {activeTab === 'iluminacion' && (
+              <motion.div
+                key="iluminacion"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}
+              >
+                <div className="page-head">
+                  <div>
+                    <div className="page-kicker">02 / CONTROL POR AMBIENTE</div>
+                    <h1 className="page-title">Iluminación</h1>
+                    <p className="page-sub">Controla las luces por ambiente o por piso.</p>
+                  </div>
+                </div>
+
+                {/* Dark Global Status Banner */}
+                <div className="lights-banner">
+                  <div className="lights-banner-top">
+                    <div>
+                      <div className="card-kicker" style={{ color: '#dfc072' }}>
+                        ESTADO DE ILUMINACIÓN
+                      </div>
+                      <h2 className="card-serif-title" style={{ fontSize: '1.65rem', marginTop: '4px' }}>
+                        {totalLightsOn} de 14 luces encendidas
+                      </h2>
+                      <p style={{ fontSize: '0.78rem', color: '#9e9b92', marginTop: '4px' }}>
+                        {totalLightsOff} apagadas en los cuatro pisos.
+                      </p>
+                    </div>
+
+                    <div className="access-btn-group">
+                      <button
+                        type="button"
+                        className="btn btn-gold"
                         onClick={() => {
-                          setActiveTab('camara')
-                          setCamPreviewOpen(true)
+                          sendControl('esp32_1', 'all_leds', { state: true }, 'Todas las luces encendidas')
+                          sendControl('esp32_2', 'all_leds', { state: true })
                         }}
                       >
-                        <Camera size={14} /> Ver Vivo
+                        <Lightbulb size={14} />
+                        <span>Encender todo</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-dark-outline"
+                        onClick={() => {
+                          sendControl('esp32_1', 'all_leds', { state: false }, 'Todas las luces apagadas')
+                          sendControl('esp32_2', 'all_leds', { state: false })
+                        }}
+                      >
+                        <Power size={14} />
+                        <span>Apagar todo</span>
                       </button>
                     </div>
                   </div>
-                </div>
-              </motion.section>
-            )}
 
-            {/* ==================== TAB: ILUMINACIÓN ==================== */}
-            {activeTab === 'iluminacion' && (
-              <motion.section
-                key="iluminacion"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.24 }}
-                style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}
-              >
-                <div className="lights-toolbar">
-                  <div>
-                    <h2 className="card-title">Control de Iluminación por Ambiente</h2>
-                    <span style={{ fontSize: '0.8rem', color: '#71717a' }}>
-                      {totalLightsOn} de 14 luces encendidas actualmente
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="mini-btn gold"
-                      onClick={() => {
-                        sendControl('esp32_1', 'all_leds', { state: true }, 'Edificio ON')
-                        sendControl('esp32_2', 'all_leds', { state: true })
-                      }}
-                    >
-                      <Lightbulb size={15} /> Encender Todo
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-btn soft"
-                      onClick={() => {
-                        sendControl('esp32_1', 'all_leds', { state: false }, 'Edificio OFF')
-                        sendControl('esp32_2', 'all_leds', { state: false })
-                      }}
-                    >
-                      Apagar Todo
-                    </button>
+                  <div className="lights-progress-track">
+                    <div className="lights-progress-fill" style={{ width: `${lightsPercent}%` }} />
                   </div>
                 </div>
 
-                <div className="floors-grid">
-                  {/* Piso 1: Entrada Principal y Cochera */}
-                  <div className="bento-card">
-                    <div className="card-top-row">
+                <div className="section-bar">
+                  <h2>Control por piso</h2>
+                  <span>4 pisos · 14 luces</span>
+                </div>
+
+                <div className="split-1-1">
+                  {/* PISO 01: Áreas comunes */}
+                  <section className="editorial-card">
+                    <div className="card-header">
                       <div>
-                        <h2 className="card-title">Piso 1 — Áreas Comunes</h2>
-                        <span style={{ fontSize: '0.78rem', color: '#71717a' }}>
-                          Entrada Principal y Cochera
+                        <div className="card-kicker">PISO 01</div>
+                        <h3 className="card-serif-title">Áreas comunes</h3>
+                        <span style={{ fontSize: '0.74rem', color: '#8f8b81' }}>
+                          {piso1On} de 2 luces encendidas
                         </span>
                       </div>
-                      <div className="btn-pair">
+                      <div className="access-btn-group">
                         <button
                           type="button"
-                          className="mini-btn gold"
+                          className={`btn ${piso1On === 2 ? 'btn-gold' : 'btn-outline'}`}
                           onClick={() => sendControl('esp32_1', 'all_leds', { state: true }, 'Piso 1 encendido')}
                         >
-                          ON
+                          Encender
                         </button>
                         <button
                           type="button"
-                          className="mini-btn soft"
+                          className="btn btn-outline"
                           onClick={() => sendControl('esp32_1', 'all_leds', { state: false }, 'Piso 1 apagado')}
                         >
-                          OFF
+                          Apagar
                         </button>
                       </div>
                     </div>
-                    <div className="led-control-grid">
+
+                    <div className="rooms-stack">
                       {PISO1_ROOMS.map((item) => {
                         const isOn = Boolean(esp1[item.key])
                         return (
                           <button
                             key={item.key}
                             type="button"
-                            className={`led-switch-btn ${isOn ? 'on' : ''}`}
+                            className={`room-tile ${isOn ? 'on' : ''}`}
                             onClick={() =>
                               sendControl('esp32_1', 'toggle_led', { led: item.key }, item.room)
                             }
                           >
-                            <span className="room-btn-left">
-                              <span className="bulb-circle">
-                                <SmartBulbIcon on={isOn} size={32} darkSurface={isOn} />
+                            <span className="room-tile-left">
+                              <span className="room-bulb-box">
+                                <Lightbulb size={16} />
                               </span>
-                              <span className="room-meta">
-                                <span>{item.room}</span>
+                              <span className="room-tile-text">
+                                <strong>{item.room}</strong>
                                 <span>{isOn ? 'Encendida' : 'Apagada'}</span>
                               </span>
                             </span>
-                            <span className="toggle-pill-track" aria-hidden="true">
-                              <span className="toggle-pill-thumb" />
+                            <span className="figma-switch" aria-hidden="true">
+                              <span className="figma-switch-knob" />
                             </span>
                           </button>
                         )
                       })}
                     </div>
-                  </div>
+                  </section>
 
-                  {/* Pisos 2, 3 y 4: Departamentos 1, 2 y 3 (Sala, Cocina, Dormitorio, Baño) */}
+                  {/* PISOS 02, 03 y 04: Departamento 1, 2 y 3 */}
                   {[2, 3, 4].map((piso) => {
                     const deptoNum = piso - 1
-                    const floorItems = ESP2_PIN_MAP.filter((p) => p.piso === piso)
-                    const floorOnCount = floorItems.filter((p) => esp2Leds[p.idx]).length
+                    const items = ESP2_PIN_MAP.filter((p) => p.piso === piso)
+                    const onCount = items.filter((p) => esp2Leds[p.idx]).length
                     return (
-                      <div key={piso} className="bento-card">
-                        <div className="card-top-row">
+                      <section key={piso} className="editorial-card">
+                        <div className="card-header">
                           <div>
-                            <h2 className="card-title">
-                              Depto. {deptoNum} — Piso {piso}
-                            </h2>
-                            <span style={{ fontSize: '0.78rem', color: '#71717a' }}>
-                              {floorOnCount}/4 ambientes encendidos
+                            <div className="card-kicker">PISO 0{piso}</div>
+                            <h3 className="card-serif-title">Departamento {deptoNum}</h3>
+                            <span style={{ fontSize: '0.74rem', color: '#8f8b81' }}>
+                              {onCount} de 4 luces encendidas
                             </span>
                           </div>
-                          <div className="btn-pair">
+                          <div className="access-btn-group">
                             <button
                               type="button"
-                              className="mini-btn gold"
+                              className={`btn ${onCount === 4 ? 'btn-gold' : 'btn-outline'}`}
                               onClick={() =>
-                                sendControl('esp32_2', 'floor', { piso, state: true }, `Depto. ${deptoNum} encendido`)
+                                sendControl(
+                                  'esp32_2',
+                                  'floor',
+                                  { piso, state: true },
+                                  `Departamento ${deptoNum} encendido`,
+                                )
                               }
                             >
-                              ON
+                              Encender
                             </button>
                             <button
                               type="button"
-                              className="mini-btn soft"
+                              className="btn btn-outline"
                               onClick={() =>
-                                sendControl('esp32_2', 'floor', { piso, state: false }, `Depto. ${deptoNum} apagado`)
+                                sendControl(
+                                  'esp32_2',
+                                  'floor',
+                                  { piso, state: false },
+                                  `Departamento ${deptoNum} apagado`,
+                                )
                               }
                             >
-                              OFF
+                              Apagar
                             </button>
                           </div>
                         </div>
-                        <div className="led-control-grid">
-                          {floorItems.map((item) => {
+
+                        <div className="rooms-grid-2">
+                          {items.map((item) => {
                             const isOn = Boolean(esp2Leds[item.idx])
                             return (
                               <button
                                 key={item.idx}
                                 type="button"
-                                className={`led-switch-btn ${isOn ? 'on' : ''}`}
+                                className={`room-tile ${isOn ? 'on' : ''}`}
                                 onClick={() =>
                                   sendControl(
                                     'esp32_2',
@@ -953,191 +903,331 @@ export default function Dashboard({ user, onLogout }) {
                                   )
                                 }
                               >
-                                <span className="room-btn-left">
-                                  <span className="bulb-circle">
-                                    <SmartBulbIcon on={isOn} size={32} darkSurface={isOn} />
+                                <span className="room-tile-left">
+                                  <span className="room-bulb-box">
+                                    <Lightbulb size={16} />
                                   </span>
-                                  <span className="room-meta">
-                                    <span>{item.room}</span>
+                                  <span className="room-tile-text">
+                                    <strong>{item.room}</strong>
                                     <span>{isOn ? 'Encendida' : 'Apagada'}</span>
                                   </span>
                                 </span>
-                                <span className="toggle-pill-track" aria-hidden="true">
-                                  <span className="toggle-pill-thumb" />
+                                <span className="figma-switch" aria-hidden="true">
+                                  <span className="figma-switch-knob" />
                                 </span>
                               </button>
                             )
                           })}
                         </div>
-                      </div>
+                      </section>
                     )
                   })}
                 </div>
-              </motion.section>
+              </motion.div>
             )}
 
-            {/* ==================== TAB: SEGURIDAD ==================== */}
+            {/* ==================== 03 / SEGURIDAD ==================== */}
             {activeTab === 'seguridad' && (
-              <motion.section
+              <motion.div
                 key="seguridad"
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.24 }}
-                className="floors-grid"
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}
               >
-                <div className="bento-card">
-                  <div className="card-top-row">
-                    <h2 className="card-title">Cochera y Sensor Magnético</h2>
-                    <span className={`status-chip ${esp1.magnet ? 'success' : 'danger'}`}>
-                      G27: {esp1.magnet ? 'CERRADO' : 'ABIERTO'}
-                    </span>
-                  </div>
-                  <p style={{ fontSize: '0.84rem', color: '#52525b', marginBottom: '1rem' }}>
-                    Control de cochera (GPIO 25) y buzzer de alarma (GPIO 26). Todos los eventos se registran en TiDB Cloud.
-                  </p>
-                  <div className="btn-pair" style={{ marginBottom: '0.65rem' }}>
-                    <button
-                      type="button"
-                      className="mini-btn gold"
-                      onClick={() => sendControl('esp32_1', 'cochera', { open: true }, 'Cochera abierta')}
-                    >
-                      <DoorOpen size={15} /> Abrir Cochera
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-btn dark"
-                      onClick={() => sendControl('esp32_1', 'cochera', { open: false }, 'Cochera cerrada')}
-                    >
-                      <DoorClosed size={15} /> Cerrar Cochera
-                    </button>
-                  </div>
-                  <div className="btn-pair">
-                    <button
-                      type="button"
-                      className="mini-btn soft"
-                      onClick={() => sendControl('esp32_1', 'beep', {}, 'Buzzer probado')}
-                    >
-                      <Volume2 size={15} /> Probar Buzzer
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-btn soft"
-                      onClick={() => sendControl('esp32_1', 'clear_alarm', {}, 'Alarma silenciada')}
-                    >
-                      <ShieldCheck size={15} /> Silenciar Alarma
-                    </button>
-                  </div>
-                </div>
-
-                <div className="bento-card">
-                  <div className="card-top-row">
-                    <h2 className="card-title">RFID y Pruebas de Alerta</h2>
-                    <Cpu size={18} color="#71717a" />
-                  </div>
-                  <p style={{ fontSize: '0.84rem', color: '#52525b', marginBottom: '1rem' }}>
-                    Último UID MFRC522: <strong>{esp1.uid || 'Ninguna'}</strong>
-                  </p>
-                  <div className="btn-pair">
-                    <button
-                      type="button"
-                      className="mini-btn dark"
-                      onClick={() => sendControl('esp32_1', 'simulate_rfid', { uid: 'E7:3B:91:4A' }, 'RFID registrado')}
-                    >
-                      <CreditCard size={15} /> Simular RFID OK
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-btn danger"
-                      onClick={() =>
-                        sendControl('esp32_1', 'simulate_unauthorized', {}, 'Acceso no autorizado registrado')
-                      }
-                    >
-                      <ShieldAlert size={15} /> Simular Intruso
-                    </button>
-                  </div>
-                </div>
-              </motion.section>
-            )}
-
-            {/* ==================== TAB: CÁMARA ==================== */}
-            {activeTab === 'camara' && (
-              <motion.section
-                key="camara"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.24 }}
-                className="bento-card"
-              >
-                <div className="card-top-row">
+                <div className="page-head">
                   <div>
-                    <h2 className="card-title">Cámara de Acceso — ESP32-CAM</h2>
-                    <span style={{ fontSize: '0.8rem', color: '#71717a' }}>
-                      Stream MJPEG: http://{camIp}:81/stream · Flash LED GPIO 4
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className={`mini-btn ${espCam.flash ? 'gold' : 'dark'}`}
-                      onClick={() =>
-                        sendControl('esp32_cam', 'toggle_flash', {}, `Flash LED ${espCam.flash ? 'OFF' : 'ON'}`)
-                      }
-                    >
-                      <Flashlight size={15} /> Flash: {espCam.flash ? 'ON' : 'OFF'}
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-btn soft"
-                      onClick={() => {
-                        setCamPreviewOpen(true)
-                        setCamReloadKey((k) => k + 1)
-                      }}
-                    >
-                      <RefreshCw size={15} /> Recargar
-                    </button>
-                    <a
-                      href={`http://${camIp}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mini-btn soft"
-                      style={{ textDecoration: 'none' }}
-                    >
-                      <ExternalLink size={15} /> Abrir Cámara
-                    </a>
+                    <div className="page-kicker">03 / GESTIÓN DE ACCESOS</div>
+                    <h1 className="page-title">Seguridad</h1>
+                    <p className="page-sub">
+                      Gestiona la cochera, el sensor magnético y las pruebas de acceso RFID.
+                    </p>
                   </div>
                 </div>
 
-                <div className="cam-stream-frame">
-                  {camPreviewOpen ? (
-                    <img
-                      src={camStreamUrl}
-                      alt="Transmisión en vivo ESP32-CAM"
-                      onError={() =>
-                        showToast(`No se alcanzó http://${camIp}:81/stream desde este navegador.`)
-                      }
-                    />
-                  ) : (
-                    <div style={{ textAlign: 'center', color: '#a1a1aa', padding: '2rem' }}>
-                      <Camera size={40} style={{ marginBottom: '0.75rem', opacity: 0.7 }} />
-                      <p style={{ marginBottom: '1rem', fontSize: '0.9rem' }}>
-                        Haz clic para iniciar el video en vivo de la ESP32-CAM ({camIp}:81)
-                      </p>
+                <div className="kpi-grid-3">
+                  <div className="kpi-card">
+                    <div className="kpi-card-top">
+                      <span className="kpi-label">Estado del edificio</span>
+                      <span className={`kpi-icon-badge ${isAlarm ? 'rose' : 'sage'}`}>
+                        {isAlarm ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />}
+                      </span>
+                    </div>
+                    <div className="kpi-value">{isAlarm ? 'Alerta' : 'Seguro'}</div>
+                    <div className="kpi-sub">
+                      Sensor magnético G27 {esp1.magnet ? 'cerrado' : 'abierto'}
+                    </div>
+                  </div>
+
+                  <div className="kpi-card">
+                    <div className="kpi-card-top">
+                      <span className="kpi-label">Accesos RFID</span>
+                      <span className="kpi-icon-badge gold">
+                        <CreditCard size={15} />
+                      </span>
+                    </div>
+                    <div className="kpi-value">{stats.total_rfid}</div>
+                    <div className="kpi-sub">Lecturas registradas</div>
+                  </div>
+
+                  <div className="kpi-card">
+                    <div className="kpi-card-top">
+                      <span className="kpi-label">Alertas</span>
+                      <span className="kpi-icon-badge rose">
+                        <ShieldAlert size={15} />
+                      </span>
+                    </div>
+                    <div className="kpi-value">{stats.total_alertas}</div>
+                    <div className="kpi-sub">Registradas en seguridad</div>
+                  </div>
+                </div>
+
+                <div className="split-1-1">
+                  {/* Cochera y sensor magnético */}
+                  <section className="editorial-card">
+                    <div className="card-header">
+                      <h2 className="card-serif-title">Cochera y sensor magnético</h2>
+                      <span className={`status-pill ${esp1.magnet ? 'safe' : 'danger'}`}>
+                        {esp1.magnet ? <ShieldCheck size={13} /> : <ShieldAlert size={13} />}
+                        <span>G27 {esp1.magnet ? 'cerrado' : 'abierto'}</span>
+                      </span>
+                    </div>
+
+                    <div className="garage-visual-box">
+                      <div className="garage-shutter-frame" aria-hidden="true">
+                        <div className={`shutter-slats ${esp1.cochera ? 'open' : ''}`}>
+                          <span className="shutter-slat" />
+                          <span className="shutter-slat" />
+                          <span className="shutter-slat" />
+                          <span className="shutter-slat" />
+                          <span className="shutter-slat gold-lip" />
+                        </div>
+                      </div>
+                      <div>
+                        <div className="card-kicker" style={{ color: '#9e9b92' }}>
+                          POSICIÓN DE LA COCHERA
+                        </div>
+                        <div className="card-serif-title" style={{ fontSize: '1.65rem', color: '#ffffff', marginTop: '2px' }}>
+                          {esp1.cochera ? 'Abierta (110°)' : 'Cerrada (0°)'}
+                        </div>
+                        <span style={{ fontSize: '0.74rem', color: '#8f8c83' }}>
+                          Motor GPIO 25 · Sensor G27
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="access-btn-group" style={{ marginBottom: '1.1rem' }}>
                       <button
                         type="button"
-                        className="mini-btn gold"
-                        onClick={() => setCamPreviewOpen(true)}
+                        className="btn btn-gold"
+                        onClick={() => sendControl('esp32_1', 'cochera', { open: true }, 'Cochera abierta')}
                       >
-                        Conectar Transmisión
+                        <DoorOpen size={15} />
+                        <span>Abrir cochera</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        onClick={() => sendControl('esp32_1', 'cochera', { open: false }, 'Cochera cerrada')}
+                      >
+                        <DoorClosed size={15} />
+                        <span>Cerrar cochera</span>
                       </button>
                     </div>
-                  )}
+
+                    <div className="access-row" style={{ borderTop: '1px solid #f0ece4', paddingTop: '1rem' }}>
+                      <div className="access-row-info">
+                        <strong>Alarma</strong>
+                        <span>Buzzer · GPIO 26</span>
+                      </div>
+                      <div className="access-btn-group">
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          onClick={() => sendControl('esp32_1', 'beep', {}, 'Buzzer probado')}
+                        >
+                          <Volume2 size={14} />
+                          <span>Probar buzzer</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          onClick={() => sendControl('esp32_1', 'clear_alarm', {}, 'Alarma silenciada')}
+                        >
+                          Silenciar alarma
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* RFID y pruebas de alerta */}
+                  <section className="editorial-card">
+                    <div className="card-header">
+                      <h2 className="card-serif-title">RFID y pruebas de alerta</h2>
+                      <span className="kpi-icon-badge gold">
+                        <CreditCard size={15} />
+                      </span>
+                    </div>
+
+                    <div className="rfid-display-box">
+                      <div className="card-kicker" style={{ color: '#8f8b81' }}>
+                        ÚLTIMO UID REGISTRADO
+                      </div>
+                      <div className="rfid-uid-large">{esp1.uid || 'Ninguna'}</div>
+                      <span style={{ fontSize: '0.75rem', color: '#8f8b81' }}>
+                        Lector RFID · MFRC522
+                      </span>
+                    </div>
+
+                    <div style={{ marginBottom: '0.85rem' }}>
+                      <strong style={{ fontSize: '0.85rem', display: 'block' }}>Pruebas de acceso</strong>
+                      <span style={{ fontSize: '0.76rem', color: '#8f8b81' }}>
+                        Los eventos de prueba se registran en TiDB Cloud.
+                      </span>
+                    </div>
+
+                    <div className="access-btn-group">
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        onClick={() =>
+                          sendControl('esp32_1', 'simulate_rfid', { uid: 'E7:3B:91:4A' }, 'RFID simulado')
+                        }
+                      >
+                        <CreditCard size={14} />
+                        <span>Simular RFID OK</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-rose"
+                        onClick={() =>
+                          sendControl('esp32_1', 'simulate_unauthorized', {}, 'Alerta de intruso registrada')
+                        }
+                      >
+                        <ShieldAlert size={14} />
+                        <span>Simular intruso</span>
+                      </button>
+                    </div>
+                  </section>
                 </div>
-              </motion.section>
+              </motion.div>
+            )}
+
+            {/* ==================== 04 / CÁMARA ==================== */}
+            {activeTab === 'camara' && (
+              <motion.div
+                key="camara"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}
+              >
+                <div className="page-head">
+                  <div>
+                    <div className="page-kicker">04 / MONITOREO</div>
+                    <h1 className="page-title">Cámara de acceso</h1>
+                    <p className="page-sub">
+                      Consulta la transmisión de la entrada principal y controla el flash.
+                    </p>
+                  </div>
+                </div>
+
+                <section className="editorial-card">
+                  <div className="card-header" style={{ flexWrap: 'wrap' }}>
+                    <div>
+                      <div className="card-kicker">ESP32-CAM · ENTRADA PRINCIPAL</div>
+                      <h2 className="card-serif-title">Transmisión de acceso</h2>
+                    </div>
+
+                    <div className="access-btn-group">
+                      <button
+                        type="button"
+                        className={`btn ${espCam.flash ? 'btn-gold' : 'btn-outline'}`}
+                        onClick={() =>
+                          sendControl(
+                            'esp32_cam',
+                            'toggle_flash',
+                            {},
+                            `Flash ${espCam.flash ? 'apagado' : 'encendido'}`,
+                          )
+                        }
+                      >
+                        <Flashlight size={14} />
+                        <span>Flash: {espCam.flash ? 'ON' : 'OFF'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        onClick={() => {
+                          setCamError(false)
+                          setCamPreviewOpen(true)
+                          setCamReloadKey((k) => k + 1)
+                        }}
+                      >
+                        <RefreshCw size={14} />
+                        <span>Recargar</span>
+                      </button>
+                      <a
+                        href={`http://${camIp}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-outline"
+                      >
+                        <ArrowUpRight size={14} />
+                        <span>Abrir cámara</span>
+                      </a>
+                    </div>
+                  </div>
+
+                  <div className="cam-viewport-dark">
+                    <span className="cam-corner-tag tl">MJPEG</span>
+                    <span className="cam-corner-tag tr">ESP32-CAM</span>
+
+                    {camPreviewOpen && !camError ? (
+                      <img
+                        src={camStreamUrl}
+                        alt="Transmisión en vivo ESP32-CAM"
+                        onError={() => setCamError(true)}
+                      />
+                    ) : (
+                      <div className="cam-empty-state">
+                        <span className="kpi-icon-badge" style={{ background: 'rgba(223,192,114,0.14)', color: '#dfc072', width: 42, height: 42 }}>
+                          <CameraOff size={20} />
+                        </span>
+                        <h3>Sin imagen en el visor</h3>
+                        <p>Puedes recargar o abrir la cámara directamente.</p>
+                        <button
+                          type="button"
+                          className="btn btn-gold"
+                          onClick={() => {
+                            setCamError(false)
+                            setCamPreviewOpen(true)
+                            setCamReloadKey((k) => k + 1)
+                          }}
+                        >
+                          Conectar visor
+                        </button>
+                      </div>
+                    )}
+
+                    <span className="cam-corner-tag bl">Entrada principal</span>
+                    <span className="cam-corner-tag br">Flash LED · GPIO 4</span>
+                  </div>
+
+                  <div className="cam-footer-bar">
+                    <span>Fuente MJPEG: http://{camIp}:81/stream</span>
+                    <span className={`status-pill ${espCam.flash ? 'gold' : 'safe'}`}>
+                      <Flashlight size={13} />
+                      <span>{espCam.flash ? 'Flash encendido' : 'Flash apagado'}</span>
+                    </span>
+                  </div>
+                </section>
+              </motion.div>
             )}
           </AnimatePresence>
-        </div>
+        </main>
       </div>
 
       {/* ==================== MODAL CONFIG. IPs ==================== */}
@@ -1152,17 +1242,18 @@ export default function Dashboard({ user, onLogout }) {
           >
             <motion.form
               className="modal-box"
-              initial={{ scale: 0.94, opacity: 0 }}
+              initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.94, opacity: 0 }}
+              exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
               onSubmit={saveConfig}
             >
-              <div className="card-top-row">
-                <h2 className="card-title">Configurar IPs de Nodos ESP32</h2>
+              <div className="card-header">
+                <h2 className="card-serif-title">Configurar IPs</h2>
                 <button
                   type="button"
-                  className="circle-arrow"
+                  className="btn btn-outline"
+                  style={{ padding: '0.35rem' }}
                   onClick={() => setConfigOpen(false)}
                 >
                   <X size={16} />
@@ -1192,15 +1283,21 @@ export default function Dashboard({ user, onLogout }) {
                   onChange={(e) => setIpForm({ ...ipForm, esp32_cam_ip: e.target.value })}
                 />
               </div>
-              <div className="btn-pair" style={{ marginTop: '1.1rem' }}>
+              <div className="access-btn-group" style={{ width: '100%', marginTop: '0.75rem' }}>
                 <button
                   type="button"
-                  className="mini-btn soft"
+                  className="btn btn-outline"
+                  style={{ flex: 1 }}
                   onClick={() => setConfigOpen(false)}
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="mini-btn dark" disabled={Boolean(busyKey)}>
+                <button
+                  type="submit"
+                  className="btn btn-gold"
+                  style={{ flex: 1 }}
+                  disabled={Boolean(busyKey)}
+                >
                   Guardar en TiDB
                 </button>
               </div>
@@ -1213,11 +1310,11 @@ export default function Dashboard({ user, onLogout }) {
         {toast && (
           <motion.div
             className="dash-toast"
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 12 }}
+            exit={{ opacity: 0, y: 10 }}
           >
-            <CheckCircle2 size={16} color="#f5cc4d" />
+            <CheckCircle2 size={15} color="#dfc072" />
             <span>{toast}</span>
           </motion.div>
         )}
