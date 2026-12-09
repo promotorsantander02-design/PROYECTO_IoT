@@ -776,7 +776,9 @@ export default function Dashboard({ user, onLogout }) {
                   <div key={piso} className="bento-card">
                     <div className="card-top-row">
                       <div>
-                        <h2 className="card-title">Piso {piso} — ESP32 #2</h2>
+                        <h2 className="card-title">
+                          Depto. {piso - 1} (Piso {piso}) — ESP32 #2
+                        </h2>
                         <span style={{ fontSize: '0.78rem', color: '#71717a' }}>
                           IP: {devices.esp32_2?.ip_local || '10.171.215.239'}
                         </span>
