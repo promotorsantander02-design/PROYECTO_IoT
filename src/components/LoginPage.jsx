@@ -653,16 +653,16 @@ export default function LoginPage({ onLoginSuccess }) {
 
                 <motion.div className="social-row" variants={itemVariants}>
                   {GOOGLE_CLIENT_ID ? (
-                    <div
-                      ref={googleBtnRef}
-                      style={{
-                        width: '100%',
-                        minHeight: '44px',
-                        display: 'flex',
-                        justifyContent: 'center',
-                        alignItems: 'center',
-                      }}
-                    >
+                    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                      <div
+                        ref={googleBtnRef}
+                        style={{
+                          width: '100%',
+                          display: googleReady ? 'flex' : 'none',
+                          justifyContent: 'center',
+                          alignItems: 'center',
+                        }}
+                      />
                       {!googleReady && (
                         <button type="button" className="google-btn-full" disabled>
                           <GoogleIcon />
