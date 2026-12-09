@@ -89,6 +89,11 @@ export default function Dashboard({ user, onLogout }) {
   const [busyKey, setBusyKey] = useState(null)
 
   const token = localStorage.getItem('auth_token')
+  const isAdmin = user?.rol === 'administrador'
+  const assignedFloor = user?.piso_asignado ? Number(user.piso_asignado) : null
+  const assignedDepto = assignedFloor ? assignedFloor - 1 : null
+  const allowedFloorsAsc = isAdmin ? [2, 3, 4] : assignedFloor ? [assignedFloor] : []
+  const allowedFloorsDesc = isAdmin ? [4, 3, 2] : assignedFloor ? [assignedFloor] : []
 
   const showToast = useCallback((msg) => {
     setToast(msg)
@@ -148,11 +153,15 @@ export default function Dashboard({ user, onLogout }) {
           : new Array(12).fill(false)
         if (action === 'toggle_led') {
           const idx = Number(params.idx)
+          const targetFloor = Math.floor(idx / 4) + 2
+          if (!isAdmin && targetFloor !== assignedFloor) return
           const nextState = currentLeds[idx] ? 0 : 1
           url = `http://${ip}/led?idx=${idx}&state=${nextState}`
         } else if (action === 'floor') {
+          if (!isAdmin && Number(params.piso) !== assignedFloor) return
           url = `http://${ip}/floor?piso=${params.piso}&state=${params.state ? 1 : 0}`
         } else if (action === 'all_leds') {
+          if (!isAdmin) return
           url = `http://${ip}/all?state=${params.state ? 1 : 0}`
         }
       } else if (device === 'esp32_cam') {
@@ -185,12 +194,14 @@ export default function Dashboard({ user, onLogout }) {
         return
       }
       const data = await res.json()
-      if (res.ok) {
-        setDevices(data.devices || {})
-        setEvents(data.events || [])
-        fetchState()
-        if (label) showToast(`${label} · Guardado en TiDB Cloud`)
+      if (!res.ok) {
+        showToast(data.message || 'No tienes permiso para esta acción.')
+        return
       }
+      setDevices(data.devices || {})
+      setEvents(data.events || [])
+      fetchState()
+      if (label) showToast(`${label} · Guardado en TiDB Cloud`)
     } catch {
       showToast('Error de conexión con el servidor.')
     } finally {
@@ -236,9 +247,11 @@ export default function Dashboard({ user, onLogout }) {
   const camStreamUrl = `http://${camIp}:81/stream?t=${camReloadKey}`
 
   const piso1On = (esp1.l1 ? 1 : 0) + (esp1.l2 ? 1 : 0)
-  const totalLightsOn = piso1On + esp2Leds.filter(Boolean).length
-  const totalLightsOff = 14 - totalLightsOn
-  const lightsPercent = Math.round((totalLightsOn / 14) * 100)
+  const allowedEsp2Items = ESP2_PIN_MAP.filter((p) => allowedFloorsAsc.includes(p.piso))
+  const totalLightsCount = 2 + allowedEsp2Items.length
+  const totalLightsOn = piso1On + allowedEsp2Items.filter((p) => esp2Leds[p.idx]).length
+  const totalLightsOff = totalLightsCount - totalLightsOn
+  const lightsPercent = totalLightsCount > 0 ? Math.round((totalLightsOn / totalLightsCount) * 100) : 0
   const isAlarm = Boolean(esp1.alarma || !esp1.magnet)
 
   const filteredEvents = useMemo(() => {
@@ -310,18 +323,20 @@ export default function Dashboard({ user, onLogout }) {
             </span>
             <div className="sidebar-user-meta">
               <strong>{displayName}</strong>
-              <span>Cuenta de gestión</span>
+              <span>{isAdmin ? 'Cuenta de gestión' : `Depto. ${assignedDepto} · Piso ${assignedFloor}`}</span>
             </div>
           </div>
 
-          <button
-            type="button"
-            className="sidebar-nav-btn"
-            onClick={() => setConfigOpen(true)}
-          >
-            <Settings size={15} />
-            <span>Config. IPs</span>
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              className="sidebar-nav-btn"
+              onClick={() => setConfigOpen(true)}
+            >
+              <Settings size={15} />
+              <span>Config. IPs</span>
+            </button>
+          )}
 
           <button type="button" className="sidebar-nav-btn" onClick={onLogout}>
             <LogOut size={15} />
@@ -379,7 +394,9 @@ export default function Dashboard({ user, onLogout }) {
                         <Lightbulb size={15} />
                       </span>
                     </div>
-                    <div className="kpi-value">{totalLightsOn} / 14</div>
+                    <div className="kpi-value">
+                      {totalLightsOn} / {totalLightsCount}
+                    </div>
                     <div className="kpi-sub">{lightsPercent} % del total</div>
                   </div>
 
@@ -424,8 +441,12 @@ export default function Dashboard({ user, onLogout }) {
                   <section className="editorial-card dark">
                     <div className="card-header">
                       <div>
-                        <div className="card-kicker">ILUMINACIÓN · PISOS 1–4</div>
-                        <h2 className="card-serif-title">Luces del edificio</h2>
+                        <div className="card-kicker">
+                          {isAdmin ? 'ILUMINACIÓN · PISOS 1–4' : `ILUMINACIÓN · PISO 1 Y DEPTO. ${assignedDepto}`}
+                        </div>
+                        <h2 className="card-serif-title">
+                          {isAdmin ? 'Luces del edificio' : `Tus luces (Piso ${assignedFloor})`}
+                        </h2>
                       </div>
                       <button
                         type="button"
@@ -439,7 +460,9 @@ export default function Dashboard({ user, onLogout }) {
 
                     <div className="lights-hero-body">
                       <div>
-                        <div className="lights-big-count">{totalLightsOn} de 14</div>
+                        <div className="lights-big-count">
+                          {totalLightsOn} de {totalLightsCount}
+                        </div>
                         <div className="lights-big-sub">
                           Encendidas · {totalLightsOff} apagadas
                         </div>
@@ -456,7 +479,7 @@ export default function Dashboard({ user, onLogout }) {
                       </div>
 
                       <div className="floor-bars-list">
-                        {[4, 3, 2].map((piso) => {
+                        {allowedFloorsDesc.map((piso) => {
                           const items = ESP2_PIN_MAP.filter((p) => p.piso === piso)
                           const onCount = items.filter((p) => esp2Leds[p.idx]).length
                           return (
@@ -561,7 +584,7 @@ export default function Dashboard({ user, onLogout }) {
                           >
                             Silenciar
                           </button>
-                        ) : (
+                        ) : isAdmin ? (
                           <button
                             type="button"
                             className="btn btn-rose"
@@ -571,7 +594,7 @@ export default function Dashboard({ user, onLogout }) {
                           >
                             Probar alerta
                           </button>
-                        )}
+                        ) : null}
                       </div>
                     </div>
 
@@ -737,36 +760,75 @@ export default function Dashboard({ user, onLogout }) {
                         ESTADO DE ILUMINACIÓN
                       </div>
                       <h2 className="card-serif-title" style={{ fontSize: '1.65rem', marginTop: '4px' }}>
-                        {totalLightsOn} de 14 luces encendidas
+                        {totalLightsOn} de {totalLightsCount} luces encendidas
                       </h2>
                       <p style={{ fontSize: '0.78rem', color: '#9e9b92', marginTop: '4px' }}>
-                        {totalLightsOff} apagadas en los cuatro pisos.
+                        {isAdmin
+                          ? `${totalLightsOff} apagadas en los cuatro pisos.`
+                          : `${totalLightsOff} apagadas en áreas comunes y tu Departamento ${assignedDepto}.`}
                       </p>
                     </div>
 
                     <div className="access-btn-group">
-                      <button
-                        type="button"
-                        className="btn btn-gold"
-                        onClick={() => {
-                          sendControl('esp32_1', 'all_leds', { state: true }, 'Todas las luces encendidas')
-                          sendControl('esp32_2', 'all_leds', { state: true })
-                        }}
-                      >
-                        <Lightbulb size={14} />
-                        <span>Encender todo</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-dark-outline"
-                        onClick={() => {
-                          sendControl('esp32_1', 'all_leds', { state: false }, 'Todas las luces apagadas')
-                          sendControl('esp32_2', 'all_leds', { state: false })
-                        }}
-                      >
-                        <Power size={14} />
-                        <span>Apagar todo</span>
-                      </button>
+                      {isAdmin ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-gold"
+                            onClick={() => {
+                              sendControl('esp32_1', 'all_leds', { state: true }, 'Todas las luces encendidas')
+                              sendControl('esp32_2', 'all_leds', { state: true })
+                            }}
+                          >
+                            <Lightbulb size={14} />
+                            <span>Encender todo</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-dark-outline"
+                            onClick={() => {
+                              sendControl('esp32_1', 'all_leds', { state: false }, 'Todas las luces apagadas')
+                              sendControl('esp32_2', 'all_leds', { state: false })
+                            }}
+                          >
+                            <Power size={14} />
+                            <span>Apagar todo</span>
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-gold"
+                            onClick={() =>
+                              sendControl(
+                                'esp32_2',
+                                'floor',
+                                { piso: assignedFloor, state: true },
+                                `Departamento ${assignedDepto} encendido`,
+                              )
+                            }
+                          >
+                            <Lightbulb size={14} />
+                            <span>Encender mi depto.</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-dark-outline"
+                            onClick={() =>
+                              sendControl(
+                                'esp32_2',
+                                'floor',
+                                { piso: assignedFloor, state: false },
+                                `Departamento ${assignedDepto} apagado`,
+                              )
+                            }
+                          >
+                            <Power size={14} />
+                            <span>Apagar mi depto.</span>
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -777,7 +839,11 @@ export default function Dashboard({ user, onLogout }) {
 
                 <div className="section-bar">
                   <h2>Control por piso</h2>
-                  <span>4 pisos · 14 luces</span>
+                  <span>
+                    {isAdmin
+                      ? '4 pisos · 14 luces'
+                      : `Áreas comunes + Depto. ${assignedDepto} · ${totalLightsCount} luces`}
+                  </span>
                 </div>
 
                 <div className="split-1-1">
@@ -839,8 +905,8 @@ export default function Dashboard({ user, onLogout }) {
                     </div>
                   </section>
 
-                  {/* PISOS 02, 03 y 04: Departamento 1, 2 y 3 */}
-                  {[2, 3, 4].map((piso) => {
+                  {/* Departamentos permitidos según rol */}
+                  {allowedFloorsAsc.map((piso) => {
                     const deptoNum = piso - 1
                     const items = ESP2_PIN_MAP.filter((p) => p.piso === piso)
                     const onCount = items.filter((p) => esp2Leds[p.idx]).length
@@ -1080,35 +1146,43 @@ export default function Dashboard({ user, onLogout }) {
                       </span>
                     </div>
 
-                    <div style={{ marginBottom: '0.85rem' }}>
-                      <strong style={{ fontSize: '0.85rem', display: 'block' }}>Pruebas de acceso</strong>
-                      <span style={{ fontSize: '0.76rem', color: '#8f8b81' }}>
-                        Los eventos de prueba se registran en TiDB Cloud.
-                      </span>
-                    </div>
+                    {isAdmin ? (
+                      <>
+                        <div style={{ marginBottom: '0.85rem' }}>
+                          <strong style={{ fontSize: '0.85rem', display: 'block' }}>Pruebas de acceso</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#8f8b81' }}>
+                            Los eventos de prueba se registran en TiDB Cloud.
+                          </span>
+                        </div>
 
-                    <div className="access-btn-group">
-                      <button
-                        type="button"
-                        className="btn btn-outline"
-                        onClick={() =>
-                          sendControl('esp32_1', 'simulate_rfid', { uid: 'E7:3B:91:4A' }, 'RFID simulado')
-                        }
-                      >
-                        <CreditCard size={14} />
-                        <span>Simular RFID OK</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-rose"
-                        onClick={() =>
-                          sendControl('esp32_1', 'simulate_unauthorized', {}, 'Alerta de intruso registrada')
-                        }
-                      >
-                        <ShieldAlert size={14} />
-                        <span>Simular intruso</span>
-                      </button>
-                    </div>
+                        <div className="access-btn-group">
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            onClick={() =>
+                              sendControl('esp32_1', 'simulate_rfid', { uid: 'E7:3B:91:4A' }, 'RFID simulado')
+                            }
+                          >
+                            <CreditCard size={14} />
+                            <span>Simular RFID OK</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-rose"
+                            onClick={() =>
+                              sendControl('esp32_1', 'simulate_unauthorized', {}, 'Alerta de intruso registrada')
+                            }
+                          >
+                            <ShieldAlert size={14} />
+                            <span>Simular intruso</span>
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div style={{ fontSize: '0.8rem', color: '#6f6c65', lineHeight: 1.5 }}>
+                        Tu cuenta de residente tiene acceso habilitado para controlar la <strong>puerta de cochera</strong>, el estado de la <strong>puerta principal</strong> y las luces de tu <strong>Departamento {assignedDepto}</strong>.
+                      </div>
+                    )}
                   </section>
                 </div>
               </motion.div>

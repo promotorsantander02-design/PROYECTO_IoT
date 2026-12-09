@@ -24,7 +24,7 @@ async function seed() {
     await connection.query(`CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\``)
     await connection.query(`USE \`${DB_NAME}\``)
 
-    // 1. Tabla de usuarios
+    // 1. Tabla de usuarios (con piso_asignado para restringir acceso por departamento)
     await connection.query(`
       CREATE TABLE IF NOT EXISTS usuarios (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -32,10 +32,17 @@ async function seed() {
         nombre_completo VARCHAR(120) NOT NULL,
         password_hash VARCHAR(255) NOT NULL,
         rol VARCHAR(30) NOT NULL DEFAULT 'residente',
+        piso_asignado INT DEFAULT NULL,
         activo TINYINT(1) NOT NULL DEFAULT 1,
         creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `)
+
+    // Asegurar columna piso_asignado si la tabla ya existía antes
+    const [cols] = await connection.query(`SHOW COLUMNS FROM usuarios LIKE 'piso_asignado'`)
+    if (cols.length === 0) {
+      await connection.query(`ALTER TABLE usuarios ADD COLUMN piso_asignado INT DEFAULT NULL AFTER rol`)
+    }
 
     // 2. Tabla de estado en tiempo real de dispositivos IoT (ESP32_1, ESP32_2, ESP32_CAM)
     await connection.query(`
@@ -78,32 +85,52 @@ async function seed() {
       )
     `)
 
-    // Usuarios iniciales
+    // Limpiar usuario genérico anterior para dejar exactamente los 4 usuarios oficiales (1 admin + 3 residentes)
+    await connection.execute(`DELETE FROM usuarios WHERE usuario = 'residente'`)
+
+    // 4 Usuarios oficiales (1 Administrador + 3 Residentes, uno por departamento)
     const initialUsers = [
       {
         usuario: 'admin',
         nombre_completo: 'Administrador',
         password: 'admin123',
         rol: 'administrador',
+        piso_asignado: null,
       },
       {
-        usuario: 'residente',
-        nombre_completo: 'Residente',
-        password: 'residente123',
+        usuario: 'depto1',
+        nombre_completo: 'Residente Depto. 1',
+        password: 'depto123',
         rol: 'residente',
+        piso_asignado: 2,
+      },
+      {
+        usuario: 'depto2',
+        nombre_completo: 'Residente Depto. 2',
+        password: 'depto234',
+        rol: 'residente',
+        piso_asignado: 3,
+      },
+      {
+        usuario: 'depto3',
+        nombre_completo: 'Residente Depto. 3',
+        password: 'depto345',
+        rol: 'residente',
+        piso_asignado: 4,
       },
     ]
 
     for (const u of initialUsers) {
       const hash = await bcrypt.hash(u.password, 10)
       await connection.execute(
-        `INSERT INTO usuarios (usuario, nombre_completo, password_hash, rol)
-         VALUES (?, ?, ?, ?)
+        `INSERT INTO usuarios (usuario, nombre_completo, password_hash, rol, piso_asignado)
+         VALUES (?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            nombre_completo = VALUES(nombre_completo),
            password_hash = VALUES(password_hash),
-           rol = VALUES(rol)`,
-        [u.usuario, u.nombre_completo, hash, u.rol],
+           rol = VALUES(rol),
+           piso_asignado = VALUES(piso_asignado)`,
+        [u.usuario, u.nombre_completo, hash, u.rol, u.piso_asignado],
       )
     }
 
@@ -179,7 +206,7 @@ async function seed() {
     )
 
     const [rows] = await connection.query(
-      'SELECT id, usuario, nombre_completo, rol, creado_en FROM usuarios',
+      'SELECT id, usuario, nombre_completo, rol, piso_asignado, creado_en FROM usuarios ORDER BY id ASC',
     )
     console.log('\nUsuarios en TiDB Cloud:')
     console.table(rows)

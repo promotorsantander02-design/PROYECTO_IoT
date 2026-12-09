@@ -109,7 +109,7 @@ app.post('/api/login', async (req, res) => {
     }
 
     const [rows] = await pool.execute(
-      'SELECT id, usuario, nombre_completo, password_hash, rol, activo FROM usuarios WHERE usuario = ? LIMIT 1',
+      'SELECT id, usuario, nombre_completo, password_hash, rol, piso_asignado, activo FROM usuarios WHERE usuario = ? LIMIT 1',
       [String(usuario).trim()],
     )
 
@@ -142,7 +142,13 @@ app.post('/api/login', async (req, res) => {
     }
 
     const token = jwt.sign(
-      { id: user.id, usuario: user.usuario, rol: user.rol, nombre_completo: user.nombre_completo },
+      {
+        id: user.id,
+        usuario: user.usuario,
+        rol: user.rol,
+        nombre_completo: user.nombre_completo,
+        piso_asignado: user.piso_asignado ?? null,
+      },
       JWT_SECRET,
       { expiresIn: '24h' },
     )
@@ -163,6 +169,7 @@ app.post('/api/login', async (req, res) => {
         usuario: user.usuario,
         nombre_completo: user.nombre_completo,
         rol: user.rol,
+        piso_asignado: user.piso_asignado ?? null,
       },
     })
   } catch (err) {
@@ -220,15 +227,51 @@ app.post('/api/register', async (req, res) => {
 
 /* ==================== IOT STATE & EVENTS ==================== */
 
-app.get('/api/iot/state', requireAuth, async (_req, res) => {
+app.get('/api/iot/state', requireAuth, async (req, res) => {
   try {
+    const isAdmin = req.user?.rol === 'administrador'
+    const assignedFloor = req.user?.piso_asignado ? Number(req.user.piso_asignado) : null
     const devices = await getDevicesMap()
-    const [events] = await pool.query(
+
+    // Para residentes, ocultar el estado de los LEDs de departamentos ajenos
+    if (!isAdmin && assignedFloor && devices.esp32_2?.estado?.leds) {
+      const maskedLeds = devices.esp32_2.estado.leds.map((val, idx) => {
+        const piso = Math.floor(idx / 4) + 2
+        return piso === assignedFloor ? val : false
+      })
+      devices.esp32_2 = {
+        ...devices.esp32_2,
+        estado: { ...devices.esp32_2.estado, leds: maskedLeds },
+      }
+    }
+
+    const [rawEvents] = await pool.query(
       `SELECT id, tipo, origen, descripcion, severidad, usuario, uid_rfid, creado_en
        FROM eventos_iot
        ORDER BY id DESC
-       LIMIT 40`,
+       LIMIT 60`,
     )
+
+    // Filtrar eventos de otros departamentos si es residente
+    const events = isAdmin
+      ? rawEvents.slice(0, 40)
+      : rawEvents
+          .filter((ev) => {
+            if (!assignedFloor) return true
+            const myDepto = `Depto. ${assignedFloor - 1}`
+            const otherDeptos = [1, 2, 3]
+              .filter((d) => d !== assignedFloor - 1)
+              .map((d) => `Depto. ${d}`)
+            const text = `${ev.origen || ''} ${ev.descripcion || ''}`
+            if (otherDeptos.some((tag) => text.includes(tag))) return false
+            const otherFloors = [2, 3, 4]
+              .filter((p) => p !== assignedFloor)
+              .map((p) => `Piso ${p}`)
+            if (otherFloors.some((tag) => text.includes(tag))) return false
+            if (ev.tipo === 'SISTEMA' && ev.usuario && ev.usuario !== req.user.usuario) return false
+            return true || text.includes(myDepto)
+          })
+          .slice(0, 40)
 
     const [[counts]] = await pool.query(`
       SELECT
@@ -257,6 +300,39 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
   try {
     const { device, action, params = {} } = req.body || {}
     const actor = req.user?.usuario || 'dashboard'
+    const isAdmin = req.user?.rol === 'administrador'
+    const assignedFloor = req.user?.piso_asignado ? Number(req.user.piso_asignado) : null
+
+    // Validación estricta de permisos por rol y piso asignado
+    if (!isAdmin) {
+      if (device === 'esp32_2') {
+        if (!assignedFloor) {
+          return res.status(403).json({ message: 'No tienes un departamento asignado.' })
+        }
+        if (action === 'all_leds') {
+          return res.status(403).json({
+            message: 'Solo el administrador puede controlar todos los departamentos.',
+          })
+        }
+        if (action === 'floor' && Number(params.piso) !== assignedFloor) {
+          return res.status(403).json({
+            message: `Acceso denegado: solo puedes controlar tu Departamento ${assignedFloor - 1} (Piso ${assignedFloor}).`,
+          })
+        }
+        if (action === 'toggle_led') {
+          const targetFloor = Math.floor(Number(params.idx) / 4) + 2
+          if (targetFloor !== assignedFloor) {
+            return res.status(403).json({
+              message: `Acceso denegado: solo puedes controlar las luces de tu Departamento ${assignedFloor - 1}.`,
+            })
+          }
+        }
+      }
+      if (device === 'esp32_1' && (action === 'simulate_unauthorized' || action === 'simulate_rfid')) {
+        return res.status(403).json({ message: 'Solo el administrador puede ejecutar simulaciones.' })
+      }
+    }
+
     const devices = await getDevicesMap()
 
     let hardwareSync = { reachable: false }
@@ -476,6 +552,9 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
 
 app.post('/api/iot/config', requireAuth, async (req, res) => {
   try {
+    if (req.user?.rol !== 'administrador') {
+      return res.status(403).json({ message: 'Solo el administrador puede cambiar las IPs de los dispositivos.' })
+    }
     const { esp32_1_ip, esp32_2_ip, esp32_cam_ip } = req.body || {}
     if (esp32_1_ip) {
       await pool.execute('UPDATE dispositivos_estado SET ip_local = ? WHERE device_id = ?', [
