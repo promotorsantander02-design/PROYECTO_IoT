@@ -97,15 +97,20 @@ const itemVariants = {
   },
 }
 
-export default function LoginPage() {
+export default function LoginPage({ onLoginSuccess }) {
   const [mode, setMode] = useState('login') // 'login' | 'register' | 'forgot'
   const [nombreCompleto, setNombreCompleto] = useState('')
   const [usuario, setUsuario] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [shakeKey, setShakeKey] = useState(0)
+  const [isShaking, setIsShaking] = useState(false)
   const [status, setStatus] = useState(null)
+
+  const triggerShake = () => {
+    setIsShaking(false)
+    requestAnimationFrame(() => setIsShaking(true))
+  }
 
   const switchMode = (nextMode) => {
     setMode(nextMode)
@@ -117,13 +122,13 @@ export default function LoginPage() {
     setStatus(null)
 
     if (mode === 'register' && !nombreCompleto.trim()) {
-      setShakeKey((k) => k + 1)
+      triggerShake()
       setStatus({ type: 'error', message: 'Por favor, ingresa tu nombre completo.' })
       return
     }
 
     if (!usuario.trim() || usuario.trim().length < 3) {
-      setShakeKey((k) => k + 1)
+      triggerShake()
       setStatus({
         type: 'error',
         message: 'Por favor, ingresa un usuario válido (mínimo 3 caracteres).',
@@ -132,7 +137,7 @@ export default function LoginPage() {
     }
 
     if (mode !== 'forgot' && password.length < 4) {
-      setShakeKey((k) => k + 1)
+      triggerShake()
       setStatus({
         type: 'error',
         message: 'Por favor, ingresa tu contraseña (mínimo 4 caracteres).',
@@ -169,10 +174,14 @@ export default function LoginPage() {
       const data = await res.json().catch(() => ({}))
 
       if (!res.ok) {
-        setShakeKey((k) => k + 1)
+        triggerShake()
         setStatus({
           type: 'error',
-          message: data.message || 'No se pudo completar la operación.',
+          message:
+            data.message ||
+            (res.status >= 500
+              ? 'El servidor backend (puerto 3001) no respondió. Ejecuta "npm run dev:full".'
+              : 'No se pudo completar la operación.'),
         })
         return
       }
@@ -184,8 +193,11 @@ export default function LoginPage() {
         }
         setStatus({
           type: 'success',
-          message: `¡Bienvenido, ${data.user?.nombre_completo || data.user?.usuario}! Sesión iniciada correctamente.`,
+          message: `¡Bienvenido, ${data.user?.nombre_completo || data.user?.usuario}! Ingresando al panel...`,
         })
+        if (onLoginSuccess) {
+          setTimeout(() => onLoginSuccess(data.user, data.token), 450)
+        }
       } else {
         setStatus({
           type: 'success',
@@ -195,10 +207,10 @@ export default function LoginPage() {
         setPassword('')
       }
     } catch {
-      setShakeKey((k) => k + 1)
+      triggerShake()
       setStatus({
         type: 'error',
-        message: 'No se pudo conectar con el servidor. Verifica que el backend esté encendido.',
+        message: 'No se pudo conectar con el servidor. Ejecuta "npm run dev:full" para iniciar el backend.',
       })
     } finally {
       setIsSubmitting(false)
@@ -291,11 +303,11 @@ export default function LoginPage() {
               </motion.h1>
 
               <motion.div
-                key={shakeKey}
                 animate={
-                  shakeKey > 0 ? { x: [0, -8, 8, -5, 5, 0] } : { x: 0 }
+                  isShaking ? { x: [0, -8, 8, -5, 5, 0] } : { x: 0 }
                 }
-                transition={{ duration: 0.38 }}
+                transition={{ duration: 0.36 }}
+                onAnimationComplete={() => setIsShaking(false)}
               >
                 {mode === 'register' && (
                   <motion.div className="field-group" variants={itemVariants}>
