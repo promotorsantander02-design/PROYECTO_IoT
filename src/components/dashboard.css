@@ -38,19 +38,19 @@
   overflow: hidden;
 }
 
-/* ==================== LEFT DARK MARBLE & ILLUMINATED GOLD SIDEBAR ==================== */
+/* ==================== LEFT DARK MARBLE & ILLUMINATED GOLD VEINS SIDEBAR ==================== */
 .dash-sidebar {
   position: relative;
   width: 232px;
   height: 100%;
   flex-shrink: 0;
-  background-color: #0b0b09;
+  background-color: #080807;
   background-image:
     linear-gradient(
       180deg,
-      rgba(10, 10, 9, 0.68) 0%,
-      rgba(12, 11, 9, 0.56) 45%,
-      rgba(9, 9, 8, 0.72) 100%
+      rgba(6, 6, 5, 0.56) 0%,
+      rgba(6, 6, 5, 0.44) 50%,
+      rgba(6, 6, 5, 0.62) 100%
     ),
     url('/marble-gold.jpg');
   background-size: cover;
@@ -60,44 +60,27 @@
   display: flex;
   flex-direction: column;
   padding: 1.35rem 1rem;
-  border-right: 1px solid rgba(223, 192, 114, 0.26);
+  border-right: 1px solid rgba(223, 192, 114, 0.24);
   box-shadow: 6px 0 28px rgba(0, 0, 0, 0.22);
   overflow: hidden;
   isolation: isolate;
   z-index: 20;
 }
 
-/* Animated backlit golden illumination sweeping across the marble veins */
+/* Only the golden cracks glow: high-contrast blurred copy blended with screen (black stays 100% black) */
 .dash-sidebar::before {
-  content: '';
-  position: absolute;
-  inset: -40% -60%;
-  z-index: 0;
-  background: linear-gradient(
-    125deg,
-    transparent 34%,
-    rgba(255, 215, 110, 0.28) 47%,
-    rgba(255, 236, 170, 0.44) 50%,
-    rgba(255, 200, 85, 0.24) 53%,
-    transparent 66%
-  );
-  mix-blend-mode: color-dodge;
-  pointer-events: none;
-  animation: marbleGoldSweep 8.5s ease-in-out infinite;
-}
-
-/* Soft pulsing warm amber vein glow */
-.dash-sidebar::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 0;
-  background:
-    radial-gradient(circle at 25% 22%, rgba(245, 196, 78, 0.2) 0%, transparent 48%),
-    radial-gradient(circle at 80% 72%, rgba(232, 178, 62, 0.22) 0%, transparent 50%);
+  background-image: url('/marble-gold.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: brightness(1.55) contrast(2.1) saturate(1.45) blur(3.5px);
   mix-blend-mode: screen;
   pointer-events: none;
-  animation: marbleAmbientPulse 5.5s ease-in-out infinite alternate;
+  animation: goldCracksGlow 4.8s ease-in-out infinite;
 }
 
 .dash-sidebar > * {
@@ -105,27 +88,13 @@
   z-index: 2;
 }
 
-@keyframes marbleGoldSweep {
-  0% {
-    transform: translate(-38%, -28%);
-    opacity: 0.35;
+@keyframes goldCracksGlow {
+  0%,
+  100% {
+    opacity: 0.12;
   }
   50% {
-    transform: translate(32%, 24%);
-    opacity: 0.95;
-  }
-  100% {
-    transform: translate(-38%, -28%);
-    opacity: 0.35;
-  }
-}
-
-@keyframes marbleAmbientPulse {
-  0% {
-    opacity: 0.45;
-  }
-  100% {
-    opacity: 1;
+    opacity: 0.82;
   }
 }
 
