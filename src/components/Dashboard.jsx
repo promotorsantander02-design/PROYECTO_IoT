@@ -10,6 +10,11 @@ import {
   CameraOff,
   Cloud,
   User,
+  Users,
+  UserPlus,
+  UserX,
+  UserCheck,
+  Trash2,
   Settings,
   LogOut,
   ArrowUpRight,
@@ -46,10 +51,17 @@ const PISO1_ROOMS = [
   { key: 'l2', room: 'Cochera' },
 ]
 
-const TABS = [
+const ADMIN_TABS = [
   { id: 'resumen', label: 'Resumen', icon: LayoutGrid },
   { id: 'iluminacion', label: 'Iluminación', icon: Lightbulb },
   { id: 'seguridad', label: 'Seguridad', icon: ShieldCheck },
+  { id: 'camara', label: 'Cámara', icon: Camera },
+  { id: 'usuarios', label: 'Usuarios', icon: Users },
+]
+
+const RESIDENT_TABS = [
+  { id: 'iluminacion', label: 'Mi Departamento', icon: Lightbulb },
+  { id: 'seguridad', label: 'Cochera y Puerta', icon: DoorClosed },
   { id: 'camara', label: 'Cámara', icon: Camera },
 ]
 
@@ -74,10 +86,23 @@ function getSeverityLabel(tipo, severidad) {
 }
 
 export default function Dashboard({ user, onLogout }) {
-  const [activeTab, setActiveTab] = useState('resumen')
+  const isAdmin = user?.rol === 'administrador'
+  const assignedFloor = user?.piso_asignado ? Number(user.piso_asignado) : null
+  const assignedDepto = assignedFloor ? assignedFloor - 1 : null
+  const tabsList = isAdmin ? ADMIN_TABS : RESIDENT_TABS
+
+  const [activeTab, setActiveTab] = useState(isAdmin ? 'resumen' : 'iluminacion')
   const [devices, setDevices] = useState({})
   const [events, setEvents] = useState([])
   const [stats, setStats] = useState({ total_eventos: 0, total_rfid: 0, total_alertas: 0 })
+  const [usersList, setUsersList] = useState([])
+  const [newUserForm, setNewUserForm] = useState({
+    usuario: '',
+    nombre_completo: '',
+    password: '',
+    rol: 'residente',
+    piso_asignado: '2',
+  })
   const [searchQuery, setSearchQuery] = useState('')
   const [eventFilter, setEventFilter] = useState('TODOS')
   const [camPreviewOpen, setCamPreviewOpen] = useState(false)
@@ -89,9 +114,6 @@ export default function Dashboard({ user, onLogout }) {
   const [busyKey, setBusyKey] = useState(null)
 
   const token = localStorage.getItem('auth_token')
-  const isAdmin = user?.rol === 'administrador'
-  const assignedFloor = user?.piso_asignado ? Number(user.piso_asignado) : null
-  const assignedDepto = assignedFloor ? assignedFloor - 1 : null
   const allowedFloorsAsc = isAdmin ? [2, 3, 4] : assignedFloor ? [assignedFloor] : []
   const allowedFloorsDesc = isAdmin ? [4, 3, 2] : assignedFloor ? [assignedFloor] : []
 
@@ -124,6 +146,113 @@ export default function Dashboard({ user, onLogout }) {
     const timer = setInterval(fetchState, 4000)
     return () => clearInterval(timer)
   }, [fetchState])
+
+  const fetchUsers = useCallback(async () => {
+    if (!isAdmin) return
+    try {
+      const res = await fetch('/api/users', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.status === 401) {
+        onLogout()
+        return
+      }
+      if (!res.ok) return
+      const data = await res.json()
+      setUsersList(data.users || [])
+    } catch {
+      // Silencioso
+    }
+  }, [isAdmin, token, onLogout])
+
+  useEffect(() => {
+    if (isAdmin && activeTab === 'usuarios') {
+      fetchUsers()
+    }
+  }, [isAdmin, activeTab, fetchUsers])
+
+  const handleCreateUser = async (e) => {
+    e.preventDefault()
+    setBusyKey('create-user')
+    try {
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ...newUserForm,
+          piso_asignado: newUserForm.rol === 'administrador' ? null : Number(newUserForm.piso_asignado),
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        showToast(data.message || 'No se pudo crear el usuario.')
+        return
+      }
+      setNewUserForm({
+        usuario: '',
+        nombre_completo: '',
+        password: '',
+        rol: 'residente',
+        piso_asignado: '2',
+      })
+      fetchUsers()
+      showToast(`Usuario "${data.user.usuario}" creado en TiDB Cloud.`)
+    } catch {
+      showToast('Error al crear el usuario.')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleToggleUserStatus = async (u) => {
+    setBusyKey(`status-${u.id}`)
+    try {
+      const res = await fetch(`/api/users/${u.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ activo: !u.activo }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        showToast(data.message || 'No se pudo actualizar el estado.')
+        return
+      }
+      fetchUsers()
+      showToast(`Usuario "${u.usuario}" ${u.activo ? 'deshabilitado' : 'habilitado'}.`)
+    } catch {
+      showToast('Error actualizando el usuario.')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleDeleteUser = async (u) => {
+    if (!window.confirm(`¿Eliminar permanentemente la cuenta "${u.usuario}"?`)) return
+    setBusyKey(`del-${u.id}`)
+    try {
+      const res = await fetch(`/api/users/${u.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        showToast(data.message || 'No se pudo eliminar el usuario.')
+        return
+      }
+      fetchUsers()
+      showToast(`Usuario "${u.usuario}" eliminado de TiDB Cloud.`)
+    } catch {
+      showToast('Error eliminando el usuario.')
+    } finally {
+      setBusyKey(null)
+    }
+  }
 
   useEffect(() => {
     if (configOpen) {
@@ -248,8 +377,8 @@ export default function Dashboard({ user, onLogout }) {
 
   const piso1On = (esp1.l1 ? 1 : 0) + (esp1.l2 ? 1 : 0)
   const allowedEsp2Items = ESP2_PIN_MAP.filter((p) => allowedFloorsAsc.includes(p.piso))
-  const totalLightsCount = 2 + allowedEsp2Items.length
-  const totalLightsOn = piso1On + allowedEsp2Items.filter((p) => esp2Leds[p.idx]).length
+  const totalLightsCount = isAdmin ? 2 + allowedEsp2Items.length : allowedEsp2Items.length
+  const totalLightsOn = (isAdmin ? piso1On : 0) + allowedEsp2Items.filter((p) => esp2Leds[p.idx]).length
   const totalLightsOff = totalLightsCount - totalLightsOn
   const lightsPercent = totalLightsCount > 0 ? Math.round((totalLightsOn / totalLightsCount) * 100) : 0
   const isAlarm = Boolean(esp1.alarma || !esp1.magnet)
@@ -268,7 +397,7 @@ export default function Dashboard({ user, onLogout }) {
     })
   }, [events, searchQuery, eventFilter])
 
-  const activeTabLabel = TABS.find((t) => t.id === activeTab)?.label || 'Resumen'
+  const activeTabLabel = tabsList.find((t) => t.id === activeTab)?.label || tabsList[0].label
   const displayName = user?.nombre_completo || user?.usuario || 'Administrador'
 
   const openCameraTab = () => {
@@ -294,7 +423,7 @@ export default function Dashboard({ user, onLogout }) {
 
         <nav className="sidebar-nav" aria-label="Módulos">
           <span className="sidebar-section-label">MÓDULOS</span>
-          {TABS.map((tab) => {
+          {tabsList.map((tab) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.id
             return (
@@ -306,7 +435,7 @@ export default function Dashboard({ user, onLogout }) {
               >
                 <Icon size={16} strokeWidth={1.9} />
                 <span>{tab.label}</span>
-                {tab.id === 'seguridad' && stats.total_alertas > 0 ? (
+                {isAdmin && tab.id === 'seguridad' && stats.total_alertas > 0 ? (
                   <span className="sidebar-alert-badge">{stats.total_alertas}</span>
                 ) : (
                   isActive && <span className="active-gold-dot" />
@@ -361,8 +490,8 @@ export default function Dashboard({ user, onLogout }) {
 
         <main className="dash-content">
           <AnimatePresence mode="wait">
-            {/* ==================== 01 / RESUMEN ==================== */}
-            {activeTab === 'resumen' && (
+            {/* ==================== 01 / RESUMEN (SOLO ADMINISTRADOR) ==================== */}
+            {isAdmin && activeTab === 'resumen' && (
               <motion.div
                 key="resumen"
                 initial={{ opacity: 0, y: 8 }}
@@ -765,7 +894,7 @@ export default function Dashboard({ user, onLogout }) {
                       <p style={{ fontSize: '0.78rem', color: '#9e9b92', marginTop: '4px' }}>
                         {isAdmin
                           ? `${totalLightsOff} apagadas en los cuatro pisos.`
-                          : `${totalLightsOff} apagadas en áreas comunes y tu Departamento ${assignedDepto}.`}
+                          : `${totalLightsOff} apagadas en tu Departamento ${assignedDepto} (Piso ${assignedFloor}).`}
                       </p>
                     </div>
 
@@ -838,72 +967,74 @@ export default function Dashboard({ user, onLogout }) {
                 </div>
 
                 <div className="section-bar">
-                  <h2>Control por piso</h2>
+                  <h2>{isAdmin ? 'Control por piso' : `Tu departamento (Piso ${assignedFloor})`}</h2>
                   <span>
                     {isAdmin
                       ? '4 pisos · 14 luces'
-                      : `Áreas comunes + Depto. ${assignedDepto} · ${totalLightsCount} luces`}
+                      : `Departamento ${assignedDepto} · 4 luces`}
                   </span>
                 </div>
 
-                <div className="split-1-1">
-                  {/* PISO 01: Áreas comunes */}
-                  <section className="editorial-card">
-                    <div className="card-header">
-                      <div>
-                        <div className="card-kicker">PISO 01</div>
-                        <h3 className="card-serif-title">Áreas comunes</h3>
-                        <span style={{ fontSize: '0.74rem', color: '#8f8b81' }}>
-                          {piso1On} de 2 luces encendidas
-                        </span>
-                      </div>
-                      <div className="access-btn-group">
-                        <button
-                          type="button"
-                          className={`btn ${piso1On === 2 ? 'btn-gold' : 'btn-outline'}`}
-                          onClick={() => sendControl('esp32_1', 'all_leds', { state: true }, 'Piso 1 encendido')}
-                        >
-                          Encender
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline"
-                          onClick={() => sendControl('esp32_1', 'all_leds', { state: false }, 'Piso 1 apagado')}
-                        >
-                          Apagar
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="rooms-stack">
-                      {PISO1_ROOMS.map((item) => {
-                        const isOn = Boolean(esp1[item.key])
-                        return (
+                <div className={isAdmin ? 'split-1-1' : ''}>
+                  {/* PISO 01: Áreas comunes (Solo Administrador) */}
+                  {isAdmin && (
+                    <section className="editorial-card">
+                      <div className="card-header">
+                        <div>
+                          <div className="card-kicker">PISO 01</div>
+                          <h3 className="card-serif-title">Áreas comunes</h3>
+                          <span style={{ fontSize: '0.74rem', color: '#8f8b81' }}>
+                            {piso1On} de 2 luces encendidas
+                          </span>
+                        </div>
+                        <div className="access-btn-group">
                           <button
-                            key={item.key}
                             type="button"
-                            className={`room-tile ${isOn ? 'on' : ''}`}
-                            onClick={() =>
-                              sendControl('esp32_1', 'toggle_led', { led: item.key }, item.room)
-                            }
+                            className={`btn ${piso1On === 2 ? 'btn-gold' : 'btn-outline'}`}
+                            onClick={() => sendControl('esp32_1', 'all_leds', { state: true }, 'Piso 1 encendido')}
                           >
-                            <span className="room-tile-left">
-                              <span className="room-bulb-box">
-                                <Lightbulb size={16} />
-                              </span>
-                              <span className="room-tile-text">
-                                <strong>{item.room}</strong>
-                                <span>{isOn ? 'Encendida' : 'Apagada'}</span>
-                              </span>
-                            </span>
-                            <span className="figma-switch" aria-hidden="true">
-                              <span className="figma-switch-knob" />
-                            </span>
+                            Encender
                           </button>
-                        )
-                      })}
-                    </div>
-                  </section>
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            onClick={() => sendControl('esp32_1', 'all_leds', { state: false }, 'Piso 1 apagado')}
+                          >
+                            Apagar
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="rooms-stack">
+                        {PISO1_ROOMS.map((item) => {
+                          const isOn = Boolean(esp1[item.key])
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              className={`room-tile ${isOn ? 'on' : ''}`}
+                              onClick={() =>
+                                sendControl('esp32_1', 'toggle_led', { led: item.key }, item.room)
+                              }
+                            >
+                              <span className="room-tile-left">
+                                <span className="room-bulb-box">
+                                  <Lightbulb size={16} />
+                                </span>
+                                <span className="room-tile-text">
+                                  <strong>{item.room}</strong>
+                                  <span>{isOn ? 'Encendida' : 'Apagada'}</span>
+                                </span>
+                              </span>
+                              <span className="figma-switch" aria-hidden="true">
+                                <span className="figma-switch-knob" />
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  )}
 
                   {/* Departamentos permitidos según rol */}
                   {allowedFloorsAsc.map((piso) => {
@@ -1004,52 +1135,58 @@ export default function Dashboard({ user, onLogout }) {
               >
                 <div className="page-head">
                   <div>
-                    <div className="page-kicker">03 / GESTIÓN DE ACCESOS</div>
-                    <h1 className="page-title">Seguridad</h1>
+                    <div className="page-kicker">
+                      {isAdmin ? '03 / GESTIÓN DE ACCESOS' : '02 / ACCESOS DEL EDIFICIO'}
+                    </div>
+                    <h1 className="page-title">{isAdmin ? 'Seguridad' : 'Cochera y Puerta Principal'}</h1>
                     <p className="page-sub">
-                      Gestiona la cochera, el sensor magnético y las pruebas de acceso RFID.
+                      {isAdmin
+                        ? 'Gestiona la cochera, el sensor magnético y las pruebas de acceso RFID.'
+                        : 'Controla la apertura de la cochera y verifica el estado de la puerta principal.'}
                     </p>
                   </div>
                 </div>
 
-                <div className="kpi-grid-3">
-                  <div className="kpi-card">
-                    <div className="kpi-card-top">
-                      <span className="kpi-label">Estado del edificio</span>
-                      <span className={`kpi-icon-badge ${isAlarm ? 'rose' : 'sage'}`}>
-                        {isAlarm ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />}
-                      </span>
+                {isAdmin && (
+                  <div className="kpi-grid-3">
+                    <div className="kpi-card">
+                      <div className="kpi-card-top">
+                        <span className="kpi-label">Estado del edificio</span>
+                        <span className={`kpi-icon-badge ${isAlarm ? 'rose' : 'sage'}`}>
+                          {isAlarm ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />}
+                        </span>
+                      </div>
+                      <div className="kpi-value">{isAlarm ? 'Alerta' : 'Seguro'}</div>
+                      <div className="kpi-sub">
+                        Sensor magnético G27 {esp1.magnet ? 'cerrado' : 'abierto'}
+                      </div>
                     </div>
-                    <div className="kpi-value">{isAlarm ? 'Alerta' : 'Seguro'}</div>
-                    <div className="kpi-sub">
-                      Sensor magnético G27 {esp1.magnet ? 'cerrado' : 'abierto'}
+
+                    <div className="kpi-card">
+                      <div className="kpi-card-top">
+                        <span className="kpi-label">Accesos RFID</span>
+                        <span className="kpi-icon-badge gold">
+                          <CreditCard size={15} />
+                        </span>
+                      </div>
+                      <div className="kpi-value">{stats.total_rfid}</div>
+                      <div className="kpi-sub">Lecturas registradas</div>
+                    </div>
+
+                    <div className="kpi-card">
+                      <div className="kpi-card-top">
+                        <span className="kpi-label">Alertas</span>
+                        <span className="kpi-icon-badge rose">
+                          <ShieldAlert size={15} />
+                        </span>
+                      </div>
+                      <div className="kpi-value">{stats.total_alertas}</div>
+                      <div className="kpi-sub">Registradas en seguridad</div>
                     </div>
                   </div>
+                )}
 
-                  <div className="kpi-card">
-                    <div className="kpi-card-top">
-                      <span className="kpi-label">Accesos RFID</span>
-                      <span className="kpi-icon-badge gold">
-                        <CreditCard size={15} />
-                      </span>
-                    </div>
-                    <div className="kpi-value">{stats.total_rfid}</div>
-                    <div className="kpi-sub">Lecturas registradas</div>
-                  </div>
-
-                  <div className="kpi-card">
-                    <div className="kpi-card-top">
-                      <span className="kpi-label">Alertas</span>
-                      <span className="kpi-icon-badge rose">
-                        <ShieldAlert size={15} />
-                      </span>
-                    </div>
-                    <div className="kpi-value">{stats.total_alertas}</div>
-                    <div className="kpi-sub">Registradas en seguridad</div>
-                  </div>
-                </div>
-
-                <div className="split-1-1">
+                <div className={isAdmin ? 'split-1-1' : ''}>
                   {/* Cochera y sensor magnético */}
                   <section className="editorial-card">
                     <div className="card-header">
@@ -1127,63 +1264,57 @@ export default function Dashboard({ user, onLogout }) {
                     </div>
                   </section>
 
-                  {/* RFID y pruebas de alerta */}
-                  <section className="editorial-card">
-                    <div className="card-header">
-                      <h2 className="card-serif-title">RFID y pruebas de alerta</h2>
-                      <span className="kpi-icon-badge gold">
-                        <CreditCard size={15} />
-                      </span>
-                    </div>
-
-                    <div className="rfid-display-box">
-                      <div className="card-kicker" style={{ color: '#8f8b81' }}>
-                        ÚLTIMO UID REGISTRADO
+                  {/* RFID y pruebas de alerta (Solo Administrador) */}
+                  {isAdmin && (
+                    <section className="editorial-card">
+                      <div className="card-header">
+                        <h2 className="card-serif-title">RFID y pruebas de alerta</h2>
+                        <span className="kpi-icon-badge gold">
+                          <CreditCard size={15} />
+                        </span>
                       </div>
-                      <div className="rfid-uid-large">{esp1.uid || 'Ninguna'}</div>
-                      <span style={{ fontSize: '0.75rem', color: '#8f8b81' }}>
-                        Lector RFID · MFRC522
-                      </span>
-                    </div>
 
-                    {isAdmin ? (
-                      <>
-                        <div style={{ marginBottom: '0.85rem' }}>
-                          <strong style={{ fontSize: '0.85rem', display: 'block' }}>Pruebas de acceso</strong>
-                          <span style={{ fontSize: '0.76rem', color: '#8f8b81' }}>
-                            Los eventos de prueba se registran en TiDB Cloud.
-                          </span>
+                      <div className="rfid-display-box">
+                        <div className="card-kicker" style={{ color: '#8f8b81' }}>
+                          ÚLTIMO UID REGISTRADO
                         </div>
-
-                        <div className="access-btn-group">
-                          <button
-                            type="button"
-                            className="btn btn-outline"
-                            onClick={() =>
-                              sendControl('esp32_1', 'simulate_rfid', { uid: 'E7:3B:91:4A' }, 'RFID simulado')
-                            }
-                          >
-                            <CreditCard size={14} />
-                            <span>Simular RFID OK</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-rose"
-                            onClick={() =>
-                              sendControl('esp32_1', 'simulate_unauthorized', {}, 'Alerta de intruso registrada')
-                            }
-                          >
-                            <ShieldAlert size={14} />
-                            <span>Simular intruso</span>
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <div style={{ fontSize: '0.8rem', color: '#6f6c65', lineHeight: 1.5 }}>
-                        Tu cuenta de residente tiene acceso habilitado para controlar la <strong>puerta de cochera</strong>, el estado de la <strong>puerta principal</strong> y las luces de tu <strong>Departamento {assignedDepto}</strong>.
+                        <div className="rfid-uid-large">{esp1.uid || 'Ninguna'}</div>
+                        <span style={{ fontSize: '0.75rem', color: '#8f8b81' }}>
+                          Lector RFID · MFRC522
+                        </span>
                       </div>
-                    )}
-                  </section>
+
+                      <div style={{ marginBottom: '0.85rem' }}>
+                        <strong style={{ fontSize: '0.85rem', display: 'block' }}>Pruebas de acceso</strong>
+                        <span style={{ fontSize: '0.76rem', color: '#8f8b81' }}>
+                          Los eventos de prueba se registran en TiDB Cloud.
+                        </span>
+                      </div>
+
+                      <div className="access-btn-group">
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          onClick={() =>
+                            sendControl('esp32_1', 'simulate_rfid', { uid: 'E7:3B:91:4A' }, 'RFID simulado')
+                          }
+                        >
+                          <CreditCard size={14} />
+                          <span>Simular RFID OK</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-rose"
+                          onClick={() =>
+                            sendControl('esp32_1', 'simulate_unauthorized', {}, 'Alerta de intruso registrada')
+                          }
+                        >
+                          <ShieldAlert size={14} />
+                          <span>Simular intruso</span>
+                        </button>
+                      </div>
+                    </section>
+                  )}
                 </div>
               </motion.div>
             )}
@@ -1298,6 +1429,200 @@ export default function Dashboard({ user, onLogout }) {
                     </span>
                   </div>
                 </section>
+              </motion.div>
+            )}
+
+            {/* ==================== 05 / USUARIOS (SOLO ADMINISTRADOR) ==================== */}
+            {isAdmin && activeTab === 'usuarios' && (
+              <motion.div
+                key="usuarios"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}
+              >
+                <div className="page-head">
+                  <div>
+                    <div className="page-kicker">05 / ADMINISTRACIÓN</div>
+                    <h1 className="page-title">Usuarios y residentes</h1>
+                    <p className="page-sub">
+                      Crea cuentas nuevas, asigna departamentos, deshabilita o elimina accesos cuando cambie un residente.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="split-2-1">
+                  {/* Tabla de usuarios registrados en TiDB Cloud */}
+                  <section className="editorial-card">
+                    <div className="card-header">
+                      <div>
+                        <div className="card-kicker">CUENTAS EN TIDB CLOUD</div>
+                        <h2 className="card-serif-title">Lista de accesos ({usersList.length})</h2>
+                      </div>
+                    </div>
+
+                    <div className="events-table-wrap">
+                      <table className="events-table">
+                        <thead>
+                          <tr>
+                            <th>Usuario</th>
+                            <th>Rol / Piso</th>
+                            <th>Estado</th>
+                            <th style={{ textAlign: 'right' }}>Acciones</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {usersList.map((u) => {
+                            const isSelf = u.id === user?.id
+                            return (
+                              <tr key={u.id}>
+                                <td>
+                                  <strong style={{ display: 'block' }}>{u.nombre_completo}</strong>
+                                  <span style={{ fontSize: '0.73rem', color: '#8f8b81' }}>@{u.usuario}</span>
+                                </td>
+                                <td style={{ color: '#5b5851', whiteSpace: 'nowrap' }}>
+                                  {u.rol === 'administrador'
+                                    ? 'Administrador (Todo)'
+                                    : `Depto. ${Number(u.piso_asignado) - 1} · Piso ${u.piso_asignado}`}
+                                </td>
+                                <td>
+                                  <span className={`ev-badge ${u.activo ? 'success' : 'danger'}`}>
+                                    {u.activo ? 'Activo' : 'Deshabilitado'}
+                                  </span>
+                                </td>
+                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                  {isSelf ? (
+                                    <span style={{ fontSize: '0.74rem', color: '#9a968c' }}>Tu cuenta</span>
+                                  ) : (
+                                    <div className="access-btn-group">
+                                      <button
+                                        type="button"
+                                        className={`btn ${u.activo ? 'btn-outline' : 'btn-gold'}`}
+                                        onClick={() => handleToggleUserStatus(u)}
+                                        disabled={busyKey === `status-${u.id}`}
+                                      >
+                                        {u.activo ? <UserX size={13} /> : <UserCheck size={13} />}
+                                        <span>{u.activo ? 'Deshabilitar' : 'Habilitar'}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn-rose"
+                                        onClick={() => handleDeleteUser(u)}
+                                        disabled={busyKey === `del-${u.id}`}
+                                        title="Eliminar usuario"
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+
+                  {/* Formulario para crear nuevo residente o administrador */}
+                  <section className="editorial-card">
+                    <div className="card-header">
+                      <div>
+                        <div className="card-kicker">NUEVO ACCESO</div>
+                        <h2 className="card-serif-title">Crear usuario</h2>
+                      </div>
+                      <span className="kpi-icon-badge gold">
+                        <UserPlus size={15} />
+                      </span>
+                    </div>
+
+                    <form onSubmit={handleCreateUser}>
+                      <div className="modal-field">
+                        <label htmlFor="nu-name">Nombre completo</label>
+                        <input
+                          id="nu-name"
+                          required
+                          placeholder="Ej. Carlos Mendoza"
+                          value={newUserForm.nombre_completo}
+                          onChange={(e) =>
+                            setNewUserForm({ ...newUserForm, nombre_completo: e.target.value })
+                          }
+                        />
+                      </div>
+
+                      <div className="user-form-grid">
+                        <div className="modal-field">
+                          <label htmlFor="nu-user">Usuario</label>
+                          <input
+                            id="nu-user"
+                            required
+                            placeholder="ej. depto1_nuevo"
+                            value={newUserForm.usuario}
+                            onChange={(e) =>
+                              setNewUserForm({ ...newUserForm, usuario: e.target.value })
+                            }
+                          />
+                        </div>
+
+                        <div className="modal-field">
+                          <label htmlFor="nu-pass">Contraseña</label>
+                          <input
+                            id="nu-pass"
+                            type="text"
+                            required
+                            placeholder="Mín. 4 caracteres"
+                            value={newUserForm.password}
+                            onChange={(e) =>
+                              setNewUserForm({ ...newUserForm, password: e.target.value })
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <div className="user-form-grid">
+                        <div className="modal-field">
+                          <label htmlFor="nu-rol">Rol</label>
+                          <select
+                            id="nu-rol"
+                            value={newUserForm.rol}
+                            onChange={(e) => setNewUserForm({ ...newUserForm, rol: e.target.value })}
+                          >
+                            <option value="residente">Residente</option>
+                            <option value="administrador">Administrador</option>
+                          </select>
+                        </div>
+
+                        {newUserForm.rol === 'residente' && (
+                          <div className="modal-field">
+                            <label htmlFor="nu-floor">Departamento</label>
+                            <select
+                              id="nu-floor"
+                              value={newUserForm.piso_asignado}
+                              onChange={(e) =>
+                                setNewUserForm({ ...newUserForm, piso_asignado: e.target.value })
+                              }
+                            >
+                              <option value="2">Departamento 1 (Piso 2)</option>
+                              <option value="3">Departamento 2 (Piso 3)</option>
+                              <option value="4">Departamento 3 (Piso 4)</option>
+                            </select>
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="btn btn-gold"
+                        style={{ width: '100%', marginTop: '0.5rem', padding: '0.68rem' }}
+                        disabled={busyKey === 'create-user'}
+                      >
+                        <UserPlus size={15} />
+                        <span>Crear cuenta en TiDB</span>
+                      </button>
+                    </form>
+                  </section>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>

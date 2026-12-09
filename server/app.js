@@ -75,19 +75,40 @@ async function getDevicesMap() {
   return map
 }
 
-// Middleware JWT opcional/obligatorio para acciones del dashboard
-function requireAuth(req, res, next) {
+// Middleware JWT con verificación en vivo de cuenta activa en TiDB Cloud
+async function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization || ''
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null
   if (!token) {
     return res.status(401).json({ message: 'Sesión no válida. Inicia sesión nuevamente.' })
   }
   try {
-    req.user = jwt.verify(token, JWT_SECRET)
+    const decoded = jwt.verify(token, JWT_SECRET)
+    const [rows] = await pool.execute(
+      'SELECT id, usuario, nombre_completo, rol, piso_asignado, activo FROM usuarios WHERE id = ? LIMIT 1',
+      [decoded.id],
+    )
+    if (rows.length === 0 || !rows[0].activo) {
+      return res.status(401).json({ message: 'Tu cuenta fue deshabilitada o eliminada por el administrador.' })
+    }
+    req.user = {
+      id: rows[0].id,
+      usuario: rows[0].usuario,
+      nombre_completo: rows[0].nombre_completo,
+      rol: rows[0].rol,
+      piso_asignado: rows[0].piso_asignado ?? null,
+    }
     next()
   } catch {
     return res.status(401).json({ message: 'Tu sesión expiró. Vuelve a iniciar sesión.' })
   }
+}
+
+function requireAdmin(req, res, next) {
+  if (req.user?.rol !== 'administrador') {
+    return res.status(403).json({ message: 'Acceso denegado: solo el administrador puede realizar esta acción.' })
+  }
+  next()
 }
 
 /* ==================== HEALTH & AUTH ==================== */
@@ -178,50 +199,137 @@ app.post('/api/login', async (req, res) => {
   }
 })
 
-app.post('/api/register', async (req, res) => {
+// Registro público deshabilitado: solo el administrador crea cuentas
+app.post('/api/register', (_req, res) => {
+  return res.status(403).json({
+    message: 'El registro público está deshabilitado. Solicita tu acceso al administrador del edificio.',
+  })
+})
+
+/* ==================== GESTIÓN DE USUARIOS (SOLO ADMINISTRADOR) ==================== */
+
+app.get('/api/users', requireAuth, requireAdmin, async (_req, res) => {
   try {
-    const { usuario, password, nombre_completo } = req.body || {}
-    if (!usuario || !password || !nombre_completo) {
-      return res.status(400).json({ message: 'Completa todos los campos obligatorios.' })
+    const [rows] = await pool.query(
+      'SELECT id, usuario, nombre_completo, rol, piso_asignado, activo, creado_en FROM usuarios ORDER BY rol ASC, piso_asignado ASC, id ASC',
+    )
+    res.json({ users: rows })
+  } catch (err) {
+    console.error('Error en GET /api/users:', err)
+    res.status(500).json({ message: 'No se pudo cargar la lista de usuarios.' })
+  }
+})
+
+app.post('/api/users', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { usuario, nombre_completo, password, rol = 'residente', piso_asignado = null } = req.body || {}
+    const cleanUser = String(usuario || '').trim().toLowerCase()
+    const cleanName = String(nombre_completo || '').trim()
+    const cleanRol = rol === 'administrador' ? 'administrador' : 'residente'
+    const cleanFloor = cleanRol === 'administrador' ? null : Number(piso_asignado)
+
+    if (cleanUser.length < 3 || !cleanName || String(password || '').length < 4) {
+      return res.status(400).json({
+        message: 'Completa usuario (mín. 3), nombre y contraseña (mín. 4 caracteres).',
+      })
     }
 
-    const cleanUser = String(usuario).trim().toLowerCase()
-    if (cleanUser.length < 3) {
-      return res.status(400).json({ message: 'El usuario debe tener al menos 3 caracteres.' })
-    }
-    if (String(password).length < 4) {
-      return res.status(400).json({ message: 'La contraseña debe tener al menos 4 caracteres.' })
+    if (cleanRol === 'residente' && ![2, 3, 4].includes(cleanFloor)) {
+      return res.status(400).json({
+        message: 'Selecciona el departamento asignado (Piso 2, 3 o 4).',
+      })
     }
 
     const hash = await bcrypt.hash(String(password), 10)
     const [result] = await pool.execute(
-      'INSERT INTO usuarios (usuario, nombre_completo, password_hash, rol) VALUES (?, ?, ?, ?)',
-      [cleanUser, String(nombre_completo).trim(), hash, 'residente'],
+      'INSERT INTO usuarios (usuario, nombre_completo, password_hash, rol, piso_asignado, activo) VALUES (?, ?, ?, ?, ?, 1)',
+      [cleanUser, cleanName, hash, cleanRol, cleanFloor],
     )
 
     await logEvent({
       tipo: 'SISTEMA',
-      origen: 'DASHBOARD',
-      descripcion: `Nuevo usuario registrado: ${cleanUser}`,
-      severidad: 'info',
-      usuario: cleanUser,
+      origen: 'Administración',
+      descripcion: `Usuario "${cleanUser}" creado (${cleanRol === 'administrador' ? 'Administrador' : `Depto. ${cleanFloor - 1}`})`,
+      severidad: 'success',
+      usuario: req.user.usuario,
     }).catch(() => {})
 
-    return res.status(201).json({
-      message: 'Usuario registrado correctamente.',
+    res.status(201).json({
+      ok: true,
       user: {
         id: result.insertId,
         usuario: cleanUser,
-        nombre_completo: String(nombre_completo).trim(),
-        rol: 'residente',
+        nombre_completo: cleanName,
+        rol: cleanRol,
+        piso_asignado: cleanFloor,
+        activo: 1,
       },
     })
   } catch (err) {
     if (err?.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ message: 'Ese nombre de usuario ya está registrado.' })
+      return res.status(409).json({ message: 'Ese nombre de usuario ya existe.' })
     }
-    console.error('Error en /api/register:', err)
-    return res.status(500).json({ message: 'Error interno al registrar el usuario.' })
+    console.error('Error en POST /api/users:', err)
+    res.status(500).json({ message: 'Error al crear el usuario.' })
+  }
+})
+
+app.patch('/api/users/:id/status', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const targetId = Number(req.params.id)
+    const activo = req.body?.activo ? 1 : 0
+    if (targetId === req.user.id) {
+      return res.status(400).json({ message: 'No puedes deshabilitar tu propia cuenta de administrador.' })
+    }
+
+    const [rows] = await pool.execute('SELECT usuario FROM usuarios WHERE id = ? LIMIT 1', [targetId])
+    if (rows.length === 0) {
+      return res.status(404).json({ message: 'Usuario no encontrado.' })
+    }
+
+    await pool.execute('UPDATE usuarios SET activo = ? WHERE id = ?', [activo, targetId])
+
+    await logEvent({
+      tipo: 'SISTEMA',
+      origen: 'Administración',
+      descripcion: `Acceso de "${rows[0].usuario}" ${activo ? 'HABILITADO' : 'DESHABILITADO'}`,
+      severidad: activo ? 'success' : 'warning',
+      usuario: req.user.usuario,
+    }).catch(() => {})
+
+    res.json({ ok: true, id: targetId, activo })
+  } catch (err) {
+    console.error('Error en PATCH /api/users/:id/status:', err)
+    res.status(500).json({ message: 'Error actualizando el estado del usuario.' })
+  }
+})
+
+app.delete('/api/users/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const targetId = Number(req.params.id)
+    if (targetId === req.user.id) {
+      return res.status(400).json({ message: 'No puedes eliminar tu propia cuenta de administrador.' })
+    }
+
+    const [rows] = await pool.execute('SELECT usuario FROM usuarios WHERE id = ? LIMIT 1', [targetId])
+    if (rows.length === 0) {
+      return res.status(404).json({ message: 'Usuario no encontrado.' })
+    }
+
+    await pool.execute('DELETE FROM usuarios WHERE id = ?', [targetId])
+
+    await logEvent({
+      tipo: 'SISTEMA',
+      origen: 'Administración',
+      descripcion: `Usuario "${rows[0].usuario}" eliminado permanentemente`,
+      severidad: 'danger',
+      usuario: req.user.usuario,
+    }).catch(() => {})
+
+    res.json({ ok: true, id: targetId })
+  } catch (err) {
+    console.error('Error en DELETE /api/users/:id:', err)
+    res.status(500).json({ message: 'Error eliminando el usuario.' })
   }
 })
 
@@ -328,8 +436,8 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
           }
         }
       }
-      if (device === 'esp32_1' && (action === 'simulate_unauthorized' || action === 'simulate_rfid')) {
-        return res.status(403).json({ message: 'Solo el administrador puede ejecutar simulaciones.' })
+      if (device === 'esp32_1' && (action === 'toggle_led' || action === 'all_leds' || action === 'simulate_unauthorized' || action === 'simulate_rfid')) {
+        return res.status(403).json({ message: 'Solo el administrador puede ejecutar esa acción en áreas comunes.' })
       }
     }
 
