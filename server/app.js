@@ -388,6 +388,39 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   }
 })
 
+app.post('/api/auth/verify-code', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase()
+    const codigo = String(req.body?.codigo || '').trim()
+
+    if (!email || codigo.length !== 6) {
+      return res.status(400).json({ message: 'Ingresa el código de 6 dígitos.' })
+    }
+
+    const [rows] = await pool.execute(
+      `SELECT id, expira_en
+       FROM codigos_recuperacion
+       WHERE LOWER(email) = ? AND codigo = ? AND usado = 0
+       ORDER BY id DESC
+       LIMIT 1`,
+      [email, codigo],
+    )
+
+    if (rows.length === 0) {
+      return res.status(400).json({ message: 'Código incorrecto o ya utilizado.' })
+    }
+
+    if (new Date(rows[0].expira_en) < new Date()) {
+      return res.status(400).json({ message: 'El código expiró. Solicita uno nuevo.' })
+    }
+
+    return res.json({ ok: true, message: 'Código validado correctamente. Ahora define tu nueva contraseña.' })
+  } catch (err) {
+    console.error('Error en /api/auth/verify-code:', err)
+    return res.status(500).json({ message: 'Error al validar el código.' })
+  }
+})
+
 app.post('/api/auth/reset-password', async (req, res) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase()

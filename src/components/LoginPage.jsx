@@ -214,33 +214,36 @@ const itemVariants = {
 }
 
 export default function LoginPage({ onLoginSuccess }) {
-  const [mode, setMode] = useState('login') // 'login' | 'forgot' | 'reset'
+  const [mode, setMode] = useState('login') // 'login' | 'forgot' | 'verify' | 'reset'
   const [usuario, setUsuario] = useState(() => localStorage.getItem('remembered_user') || '')
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem('remembered_user')))
   const [showPassword, setShowPassword] = useState(false)
 
-  // Recuperación por código al correo
+  // Recuperación en 3 pasos: correo -> validar código -> nueva contraseña
   const [resetEmail, setResetEmail] = useState('')
   const [resetCode, setResetCode] = useState('')
   const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isShaking, setIsShaking] = useState(false)
   const [status, setStatus] = useState(null)
-  const googleHiddenBtnRef = useRef(null)
+  const [googleReady, setGoogleReady] = useState(false)
+  const googleBtnRef = useRef(null)
 
   const triggerShake = () => {
     setIsShaking(false)
     requestAnimationFrame(() => setIsShaking(true))
   }
 
-  // Inicializar Google Identity Services si existe VITE_GOOGLE_CLIENT_ID
+  // Inicializar y renderizar el botón oficial de Google Identity Services
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID || mode !== 'login') return
+    let cancelled = false
 
-    const initGoogle = () => {
-      if (!window.google?.accounts?.id) return
+    const tryInit = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return false
       window.google.accounts.id.initialize({
         client_id: GOOGLE_CLIENT_ID,
         callback: async (response) => {
@@ -281,37 +284,32 @@ export default function LoginPage({ onLoginSuccess }) {
         },
       })
 
-      if (googleHiddenBtnRef.current) {
-        googleHiddenBtnRef.current.innerHTML = ''
-        window.google.accounts.id.renderButton(googleHiddenBtnRef.current, {
-          theme: 'filled_black',
-          size: 'large',
-          width: 360,
-          text: 'continue_with',
-          shape: 'rectangular',
-        })
+      googleBtnRef.current.innerHTML = ''
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'filled_black',
+        size: 'large',
+        width: 365,
+        text: 'continue_with',
+        shape: 'rectangular',
+        locale: 'es',
+      })
+      setGoogleReady(true)
+      return true
+    }
+
+    if (!tryInit()) {
+      const interval = setInterval(() => {
+        if (tryInit()) clearInterval(interval)
+      }, 300)
+      return () => {
+        cancelled = true
+        clearInterval(interval)
       }
     }
-
-    const timer = setTimeout(initGoogle, 250)
-    return () => clearTimeout(timer)
+    return () => {
+      cancelled = true
+    }
   }, [mode, onLoginSuccess])
-
-  const handleGoogleFallbackClick = () => {
-    if (!GOOGLE_CLIENT_ID) {
-      setStatus({
-        type: 'info',
-        message: 'Agrega VITE_GOOGLE_CLIENT_ID y GOOGLE_CLIENT_ID en Vercel/.env para activar Google.',
-      })
-      return
-    }
-    const realBtn = googleHiddenBtnRef.current?.querySelector('div[role="button"]')
-    if (realBtn) {
-      realBtn.click()
-    } else if (window.google?.accounts?.id) {
-      window.google.accounts.id.prompt()
-    }
-  }
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault()
@@ -399,9 +397,43 @@ export default function LoginPage({ onLoginSuccess }) {
         return
       }
       setStatus({ type: 'success', message: data.message })
-      setMode('reset')
+      setResetCode('')
+      setMode('verify')
     } catch {
       setStatus({ type: 'error', message: 'Error de conexión al enviar el código.' })
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleVerifyCode = async (e) => {
+    e.preventDefault()
+    setStatus(null)
+    if (resetCode.trim().length !== 6) {
+      triggerShake()
+      setStatus({ type: 'error', message: 'Ingresa el código completo de 6 dígitos.' })
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const res = await fetch('/api/auth/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: resetEmail.trim(), codigo: resetCode.trim() }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        triggerShake()
+        setStatus({ type: 'error', message: data.message || 'Código incorrecto.' })
+        return
+      }
+      setStatus({ type: 'success', message: data.message })
+      setNewPassword('')
+      setConfirmPassword('')
+      setMode('reset')
+    } catch {
+      setStatus({ type: 'error', message: 'Error al validar el código.' })
     } finally {
       setIsSubmitting(false)
     }
@@ -410,12 +442,14 @@ export default function LoginPage({ onLoginSuccess }) {
   const handleConfirmReset = async (e) => {
     e.preventDefault()
     setStatus(null)
-    if (resetCode.trim().length !== 6 || newPassword.length < 4) {
+    if (newPassword.length < 4) {
       triggerShake()
-      setStatus({
-        type: 'error',
-        message: 'Ingresa el código de 6 dígitos y tu nueva contraseña (mín. 4 caracteres).',
-      })
+      setStatus({ type: 'error', message: 'La nueva contraseña debe tener al menos 4 caracteres.' })
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      triggerShake()
+      setStatus({ type: 'error', message: 'Las contraseñas no coinciden.' })
       return
     }
 
@@ -433,12 +467,13 @@ export default function LoginPage({ onLoginSuccess }) {
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         triggerShake()
-        setStatus({ type: 'error', message: data.message || 'Código inválido.' })
+        setStatus({ type: 'error', message: data.message || 'No se pudo cambiar la contraseña.' })
         return
       }
       setStatus({ type: 'success', message: data.message })
       setResetCode('')
       setNewPassword('')
+      setConfirmPassword('')
       setMode('login')
     } catch {
       setStatus({ type: 'error', message: 'Error al restablecer la contraseña.' })
@@ -616,28 +651,40 @@ export default function LoginPage({ onLoginSuccess }) {
                   <span className="divider-line" />
                 </motion.div>
 
-                <motion.div className="social-row" variants={itemVariants} style={{ position: 'relative' }}>
-                  <div
-                    ref={googleHiddenBtnRef}
-                    style={{
-                      position: 'absolute',
-                      opacity: 0,
-                      pointerEvents: 'none',
-                      width: 0,
-                      height: 0,
-                      overflow: 'hidden',
-                    }}
-                  />
-                  <motion.button
-                    type="button"
-                    className="google-btn-full"
-                    onClick={handleGoogleFallbackClick}
-                    whileHover={{ scale: 1.01 }}
-                    whileTap={{ scale: 0.98 }}
-                  >
-                    <GoogleIcon />
-                    <span>Continuar con Google</span>
-                  </motion.button>
+                <motion.div className="social-row" variants={itemVariants}>
+                  {GOOGLE_CLIENT_ID ? (
+                    <div
+                      ref={googleBtnRef}
+                      style={{
+                        width: '100%',
+                        minHeight: '44px',
+                        display: 'flex',
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                      }}
+                    >
+                      {!googleReady && (
+                        <button type="button" className="google-btn-full" disabled>
+                          <GoogleIcon />
+                          <span>Cargando Google...</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="google-btn-full"
+                      onClick={() =>
+                        setStatus({
+                          type: 'info',
+                          message: 'Configura VITE_GOOGLE_CLIENT_ID en Vercel/.env para habilitar Google.',
+                        })
+                      }
+                    >
+                      <GoogleIcon />
+                      <span>Continuar con Google</span>
+                    </button>
+                  )}
                 </motion.div>
 
                 <motion.p
@@ -712,6 +759,69 @@ export default function LoginPage({ onLoginSuccess }) {
               </motion.form>
             )}
 
+            {mode === 'verify' && (
+              <motion.form
+                key="verify"
+                className="form-card"
+                onSubmit={handleVerifyCode}
+                noValidate
+                variants={formContainerVariants}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+              >
+                <motion.h1 className="form-title" variants={itemVariants}>
+                  Validar Código
+                </motion.h1>
+                <motion.p className="form-subtitle" variants={itemVariants}>
+                  Ingresa el código de 6 dígitos enviado a <strong>{resetEmail}</strong>.
+                </motion.p>
+
+                <motion.div className="field-group" variants={itemVariants}>
+                  <label htmlFor="resetCode" className="field-label">
+                    Código de verificación
+                  </label>
+                  <div className="input-wrapper">
+                    <span className="input-icon">
+                      <KeyRound size={18} strokeWidth={1.9} />
+                    </span>
+                    <input
+                      id="resetCode"
+                      type="text"
+                      maxLength={6}
+                      className="text-input"
+                      placeholder="Ej. 754635"
+                      value={resetCode}
+                      onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ''))}
+                    />
+                  </div>
+                </motion.div>
+
+                <motion.button
+                  type="submit"
+                  className="submit-btn"
+                  disabled={isSubmitting}
+                  variants={itemVariants}
+                >
+                  {isSubmitting ? <span className="spinner" /> : <span>Validar código</span>}
+                </motion.button>
+
+                <motion.div className="register-prompt" variants={itemVariants} style={{ marginTop: '1rem' }}>
+                  <button
+                    type="button"
+                    className="register-link"
+                    onClick={() => {
+                      setStatus(null)
+                      setMode('forgot')
+                    }}
+                  >
+                    <ArrowLeft size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                    Reenviar o cambiar correo
+                  </button>
+                </motion.div>
+              </motion.form>
+            )}
+
             {mode === 'reset' && (
               <motion.form
                 key="reset"
@@ -724,31 +834,11 @@ export default function LoginPage({ onLoginSuccess }) {
                 exit="exit"
               >
                 <motion.h1 className="form-title" variants={itemVariants}>
-                  Nuevo Acceso
+                  Nueva Contraseña
                 </motion.h1>
                 <motion.p className="form-subtitle" variants={itemVariants}>
-                  Ingresa el código enviado a <strong>{resetEmail}</strong> y tu nueva contraseña.
+                  Código verificado. Define tu nueva contraseña para <strong>{resetEmail}</strong>.
                 </motion.p>
-
-                <motion.div className="field-group" variants={itemVariants}>
-                  <label htmlFor="resetCode" className="field-label">
-                    Código de 6 dígitos
-                  </label>
-                  <div className="input-wrapper">
-                    <span className="input-icon">
-                      <KeyRound size={18} strokeWidth={1.9} />
-                    </span>
-                    <input
-                      id="resetCode"
-                      type="text"
-                      maxLength={6}
-                      className="text-input"
-                      placeholder="Ej. 482910"
-                      value={resetCode}
-                      onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ''))}
-                    />
-                  </div>
-                </motion.div>
 
                 <motion.div className="field-group" variants={itemVariants}>
                   <label htmlFor="newPassword" className="field-label">
@@ -769,27 +859,33 @@ export default function LoginPage({ onLoginSuccess }) {
                   </div>
                 </motion.div>
 
+                <motion.div className="field-group" variants={itemVariants}>
+                  <label htmlFor="confirmPassword" className="field-label">
+                    Confirmar contraseña
+                  </label>
+                  <div className="input-wrapper">
+                    <span className="input-icon">
+                      <Lock size={18} strokeWidth={1.9} />
+                    </span>
+                    <input
+                      id="confirmPassword"
+                      type="password"
+                      className="text-input"
+                      placeholder="Repite tu nueva contraseña"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                    />
+                  </div>
+                </motion.div>
+
                 <motion.button
                   type="submit"
                   className="submit-btn"
                   disabled={isSubmitting}
                   variants={itemVariants}
                 >
-                  {isSubmitting ? <span className="spinner" /> : <span>Restablecer contraseña</span>}
+                  {isSubmitting ? <span className="spinner" /> : <span>Guardar nueva contraseña</span>}
                 </motion.button>
-
-                <motion.div className="register-prompt" variants={itemVariants} style={{ marginTop: '1rem' }}>
-                  <button
-                    type="button"
-                    className="register-link"
-                    onClick={() => {
-                      setStatus(null)
-                      setMode('login')
-                    }}
-                  >
-                    Volver a Iniciar Sesión
-                  </button>
-                </motion.div>
               </motion.form>
             )}
           </AnimatePresence>
