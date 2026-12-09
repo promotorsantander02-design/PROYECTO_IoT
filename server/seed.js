@@ -24,12 +24,13 @@ async function seed() {
     await connection.query(`CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\``)
     await connection.query(`USE \`${DB_NAME}\``)
 
-    // 1. Tabla de usuarios (con piso_asignado para restringir acceso por departamento)
+    // 1. Tabla de usuarios (con email autorizado y piso_asignado)
     await connection.query(`
       CREATE TABLE IF NOT EXISTS usuarios (
         id INT AUTO_INCREMENT PRIMARY KEY,
         usuario VARCHAR(60) NOT NULL UNIQUE,
         nombre_completo VARCHAR(120) NOT NULL,
+        email VARCHAR(160) UNIQUE DEFAULT NULL,
         password_hash VARCHAR(255) NOT NULL,
         rol VARCHAR(30) NOT NULL DEFAULT 'residente',
         piso_asignado INT DEFAULT NULL,
@@ -38,11 +39,30 @@ async function seed() {
       )
     `)
 
-    // Asegurar columna piso_asignado si la tabla ya existía antes
-    const [cols] = await connection.query(`SHOW COLUMNS FROM usuarios LIKE 'piso_asignado'`)
-    if (cols.length === 0) {
+    // Asegurar columnas nuevas si la tabla ya existía antes
+    const [colsPiso] = await connection.query(`SHOW COLUMNS FROM usuarios LIKE 'piso_asignado'`)
+    if (colsPiso.length === 0) {
       await connection.query(`ALTER TABLE usuarios ADD COLUMN piso_asignado INT DEFAULT NULL AFTER rol`)
     }
+    const [colsEmail] = await connection.query(`SHOW COLUMNS FROM usuarios LIKE 'email'`)
+    if (colsEmail.length === 0) {
+      await connection.query(`ALTER TABLE usuarios ADD COLUMN email VARCHAR(160) DEFAULT NULL AFTER nombre_completo`)
+      await connection.query(`ALTER TABLE usuarios ADD UNIQUE INDEX idx_usuarios_email (email)`)
+    }
+
+    // Tabla de códigos de recuperación de contraseña (6 dígitos con expiración)
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS codigos_recuperacion (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        email VARCHAR(160) NOT NULL,
+        codigo VARCHAR(6) NOT NULL,
+        expira_en DATETIME NOT NULL,
+        usado TINYINT(1) NOT NULL DEFAULT 0,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_reset_email_code (email, codigo)
+      )
+    `)
 
     // 2. Tabla de estado en tiempo real de dispositivos IoT (ESP32_1, ESP32_2, ESP32_CAM)
     await connection.query(`

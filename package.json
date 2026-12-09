@@ -21,6 +21,7 @@
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^0.475.0",
     "mysql2": "^3.26.4",
+    "nodemailer": "^10.6.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

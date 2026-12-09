@@ -2,6 +2,7 @@ import express from 'express'
 import cors from 'cors'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
+import nodemailer from 'nodemailer'
 import dotenv from 'dotenv'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -16,6 +17,17 @@ const __dirname = path.dirname(__filename)
 const app = express()
 const PORT = Number(process.env.PORT || 3001)
 const JWT_SECRET = process.env.JWT_SECRET || 'edificio_iot_peru_clave_secreta_2026'
+
+function getMailTransporter() {
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) return null
+  return nodemailer.createTransport({
+    service: 'gmail',
+    auth: {
+      user: String(process.env.SMTP_USER).trim(),
+      pass: String(process.env.SMTP_PASS).replace(/\s+/g, ''),
+    },
+  })
+}
 
 app.use(cors())
 app.use(express.json())
@@ -206,12 +218,233 @@ app.post('/api/register', (_req, res) => {
   })
 })
 
+/* ==================== GOOGLE SIGN-IN (SOLO CORREOS AUTORIZADOS) ==================== */
+
+app.post('/api/auth/google', async (req, res) => {
+  try {
+    const { credential } = req.body || {}
+    if (!credential) {
+      return res.status(400).json({ message: 'No se recibió la credencial de Google.' })
+    }
+
+    const googleRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+    )
+    if (!googleRes.ok) {
+      return res.status(401).json({ message: 'Token de Google inválido o expirado.' })
+    }
+    const gData = await googleRes.json()
+
+    const expectedClientId = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID
+    if (expectedClientId && gData.aud !== expectedClientId) {
+      return res.status(401).json({ message: 'El token de Google no corresponde a esta aplicación.' })
+    }
+
+    const email = String(gData.email || '').trim().toLowerCase()
+    if (!email || gData.email_verified !== 'true') {
+      return res.status(401).json({ message: 'Tu correo de Google no está verificado.' })
+    }
+
+    const [rows] = await pool.execute(
+      'SELECT id, usuario, nombre_completo, email, rol, piso_asignado, activo FROM usuarios WHERE LOWER(email) = ? LIMIT 1',
+      [email],
+    )
+
+    if (rows.length === 0) {
+      await logEvent({
+        tipo: 'ACCESO_NO_AUTORIZADO',
+        origen: 'Google OAuth',
+        descripcion: `Intento de ingreso con correo Google no autorizado: ${email}`,
+        severidad: 'warning',
+        usuario: email,
+      }).catch(() => {})
+      return res.status(403).json({
+        message: `El correo ${email} no está autorizado. Solo los correos registrados por el administrador pueden ingresar.`,
+      })
+    }
+
+    const user = rows[0]
+    if (!user.activo) {
+      return res.status(403).json({ message: 'Esta cuenta se encuentra deshabilitada por el administrador.' })
+    }
+
+    const token = jwt.sign(
+      {
+        id: user.id,
+        usuario: user.usuario,
+        rol: user.rol,
+        nombre_completo: user.nombre_completo,
+        piso_asignado: user.piso_asignado ?? null,
+      },
+      JWT_SECRET,
+      { expiresIn: '24h' },
+    )
+
+    await logEvent({
+      tipo: 'SISTEMA',
+      origen: 'Google OAuth',
+      descripcion: `Inicio de sesión con Google de ${user.nombre_completo} (${email})`,
+      severidad: 'success',
+      usuario: user.usuario,
+    }).catch(() => {})
+
+    return res.json({
+      message: 'Inicio de sesión con Google exitoso.',
+      token,
+      user: {
+        id: user.id,
+        usuario: user.usuario,
+        nombre_completo: user.nombre_completo,
+        email: user.email,
+        rol: user.rol,
+        piso_asignado: user.piso_asignado ?? null,
+      },
+    })
+  } catch (err) {
+    console.error('Error en /api/auth/google:', err)
+    return res.status(500).json({ message: 'Error al validar tu cuenta de Google.' })
+  }
+})
+
+/* ==================== RECUPERAR CONTRASEÑA CON CÓDIGO AL CORREO ==================== */
+
+app.post('/api/auth/forgot-password', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase()
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ message: 'Ingresa un correo electrónico válido.' })
+    }
+
+    const [rows] = await pool.execute(
+      'SELECT id, usuario, nombre_completo, email, activo FROM usuarios WHERE LOWER(email) = ? LIMIT 1',
+      [email],
+    )
+
+    if (rows.length === 0) {
+      return res.status(404).json({
+        message: 'Este correo no está registrado por el administrador. No tienes acceso autorizado.',
+      })
+    }
+
+    const user = rows[0]
+    if (!user.activo) {
+      return res.status(403).json({
+        message: 'Tu cuenta está deshabilitada. Comunícate con el administrador.',
+      })
+    }
+
+    const transporter = getMailTransporter()
+    if (!transporter) {
+      return res.status(503).json({
+        message: 'Falta configurar SMTP_USER y SMTP_PASS (Gmail) en las variables de entorno.',
+      })
+    }
+
+    const codigo = String(Math.floor(100000 + Math.random() * 900000))
+    const expiraEn = new Date(Date.now() + 15 * 60 * 1000)
+
+    // Invalidar códigos anteriores sin usar para este correo
+    await pool.execute(
+      'UPDATE codigos_recuperacion SET usado = 1 WHERE LOWER(email) = ? AND usado = 0',
+      [email],
+    )
+
+    await pool.execute(
+      'INSERT INTO codigos_recuperacion (user_id, email, codigo, expira_en) VALUES (?, ?, ?, ?)',
+      [user.id, email, codigo, expiraEn],
+    )
+
+    await transporter.sendMail({
+      from: `"Edificio IoT" <${process.env.SMTP_USER}>`,
+      to: email,
+      subject: `Código de recuperación: ${codigo} — Edificio IoT`,
+      html: `
+        <div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;background:#f6f4ef;border-radius:14px;color:#1a1b18;">
+          <h2 style="margin:0 0 8px;">Recuperación de contraseña</h2>
+          <p style="margin:0 0 18px;color:#555;">Hola <strong>${user.nombre_completo}</strong>, usa este código para restablecer tu contraseña en <strong>Edificio IoT</strong>:</p>
+          <div style="background:#181916;color:#dfc072;font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;padding:18px;border-radius:10px;margin-bottom:18px;">
+            ${codigo}
+          </div>
+          <p style="font-size:13px;color:#666;margin:0;">Este código vence en <strong>15 minutos</strong>. Si no solicitaste este cambio, ignora este mensaje.</p>
+        </div>
+      `,
+    })
+
+    await logEvent({
+      tipo: 'SISTEMA',
+      origen: 'Seguridad',
+      descripcion: `Código de recuperación enviado al correo de "${user.usuario}"`,
+      severidad: 'info',
+      usuario: user.usuario,
+    }).catch(() => {})
+
+    return res.json({
+      ok: true,
+      message: `Código de 6 dígitos enviado a ${email}. Revisa tu bandeja de entrada o spam.`,
+    })
+  } catch (err) {
+    console.error('Error en /api/auth/forgot-password:', err)
+    return res.status(500).json({ message: 'No se pudo enviar el correo de recuperación.' })
+  }
+})
+
+app.post('/api/auth/reset-password', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase()
+    const codigo = String(req.body?.codigo || '').trim()
+    const newPassword = String(req.body?.newPassword || '')
+
+    if (!email || codigo.length !== 6 || newPassword.length < 4) {
+      return res.status(400).json({
+        message: 'Ingresa el correo, el código de 6 dígitos y la nueva contraseña (mín. 4 caracteres).',
+      })
+    }
+
+    const [rows] = await pool.execute(
+      `SELECT id, user_id, expira_en
+       FROM codigos_recuperacion
+       WHERE LOWER(email) = ? AND codigo = ? AND usado = 0
+       ORDER BY id DESC
+       LIMIT 1`,
+      [email, codigo],
+    )
+
+    if (rows.length === 0) {
+      return res.status(400).json({ message: 'El código ingresado es incorrecto o ya fue usado.' })
+    }
+
+    if (new Date(rows[0].expira_en) < new Date()) {
+      return res.status(400).json({ message: 'El código expiró. Solicita uno nuevo.' })
+    }
+
+    const hash = await bcrypt.hash(newPassword, 10)
+    await pool.execute('UPDATE usuarios SET password_hash = ? WHERE id = ?', [hash, rows[0].user_id])
+    await pool.execute('UPDATE codigos_recuperacion SET usado = 1 WHERE id = ?', [rows[0].id])
+
+    await logEvent({
+      tipo: 'SISTEMA',
+      origen: 'Seguridad',
+      descripcion: `Contraseña restablecida mediante código de correo (${email})`,
+      severidad: 'success',
+      usuario: email,
+    }).catch(() => {})
+
+    return res.json({
+      ok: true,
+      message: '¡Contraseña actualizada correctamente! Ya puedes iniciar sesión.',
+    })
+  } catch (err) {
+    console.error('Error en /api/auth/reset-password:', err)
+    return res.status(500).json({ message: 'Error al restablecer la contraseña.' })
+  }
+})
+
 /* ==================== GESTIÓN DE USUARIOS (SOLO ADMINISTRADOR) ==================== */
 
 app.get('/api/users', requireAuth, requireAdmin, async (_req, res) => {
   try {
     const [rows] = await pool.query(
-      'SELECT id, usuario, nombre_completo, rol, piso_asignado, activo, creado_en FROM usuarios ORDER BY rol ASC, piso_asignado ASC, id ASC',
+      'SELECT id, usuario, nombre_completo, email, rol, piso_asignado, activo, creado_en FROM usuarios ORDER BY rol ASC, piso_asignado ASC, id ASC',
     )
     res.json({ users: rows })
   } catch (err) {
@@ -222,9 +455,17 @@ app.get('/api/users', requireAuth, requireAdmin, async (_req, res) => {
 
 app.post('/api/users', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const { usuario, nombre_completo, password, rol = 'residente', piso_asignado = null } = req.body || {}
+    const {
+      usuario,
+      nombre_completo,
+      email = '',
+      password,
+      rol = 'residente',
+      piso_asignado = null,
+    } = req.body || {}
     const cleanUser = String(usuario || '').trim().toLowerCase()
     const cleanName = String(nombre_completo || '').trim()
+    const cleanEmail = String(email || '').trim().toLowerCase() || null
     const cleanRol = rol === 'administrador' ? 'administrador' : 'residente'
     const cleanFloor = cleanRol === 'administrador' ? null : Number(piso_asignado)
 
@@ -242,8 +483,8 @@ app.post('/api/users', requireAuth, requireAdmin, async (req, res) => {
 
     const hash = await bcrypt.hash(String(password), 10)
     const [result] = await pool.execute(
-      'INSERT INTO usuarios (usuario, nombre_completo, password_hash, rol, piso_asignado, activo) VALUES (?, ?, ?, ?, ?, 1)',
-      [cleanUser, cleanName, hash, cleanRol, cleanFloor],
+      'INSERT INTO usuarios (usuario, nombre_completo, email, password_hash, rol, piso_asignado, activo) VALUES (?, ?, ?, ?, ?, ?, 1)',
+      [cleanUser, cleanName, cleanEmail, hash, cleanRol, cleanFloor],
     )
 
     await logEvent({
@@ -260,6 +501,7 @@ app.post('/api/users', requireAuth, requireAdmin, async (req, res) => {
         id: result.insertId,
         usuario: cleanUser,
         nombre_completo: cleanName,
+        email: cleanEmail,
         rol: cleanRol,
         piso_asignado: cleanFloor,
         activo: 1,
@@ -267,10 +509,70 @@ app.post('/api/users', requireAuth, requireAdmin, async (req, res) => {
     })
   } catch (err) {
     if (err?.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ message: 'Ese nombre de usuario ya existe.' })
+      return res.status(409).json({ message: 'Ese usuario o correo ya está registrado.' })
     }
     console.error('Error en POST /api/users:', err)
     res.status(500).json({ message: 'Error al crear el usuario.' })
+  }
+})
+
+app.put('/api/users/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const targetId = Number(req.params.id)
+    const { usuario, nombre_completo, email = '', password = '', rol, piso_asignado } = req.body || {}
+
+    const [existingRows] = await pool.execute(
+      'SELECT id, usuario, rol FROM usuarios WHERE id = ? LIMIT 1',
+      [targetId],
+    )
+    if (existingRows.length === 0) {
+      return res.status(404).json({ message: 'Usuario no encontrado.' })
+    }
+
+    const cleanUser = String(usuario || '').trim().toLowerCase()
+    const cleanName = String(nombre_completo || '').trim()
+    const cleanEmail = String(email || '').trim().toLowerCase() || null
+    const cleanRol = targetId === req.user.id ? 'administrador' : rol === 'administrador' ? 'administrador' : 'residente'
+    const cleanFloor = cleanRol === 'administrador' ? null : Number(piso_asignado)
+
+    if (cleanUser.length < 3 || !cleanName) {
+      return res.status(400).json({ message: 'Usuario y nombre completo son obligatorios.' })
+    }
+    if (cleanRol === 'residente' && ![2, 3, 4].includes(cleanFloor)) {
+      return res.status(400).json({ message: 'Selecciona un departamento válido (Piso 2, 3 o 4).' })
+    }
+
+    if (String(password).trim().length > 0) {
+      if (String(password).trim().length < 4) {
+        return res.status(400).json({ message: 'La nueva contraseña debe tener al menos 4 caracteres.' })
+      }
+      const hash = await bcrypt.hash(String(password).trim(), 10)
+      await pool.execute(
+        'UPDATE usuarios SET usuario = ?, nombre_completo = ?, email = ?, rol = ?, piso_asignado = ?, password_hash = ? WHERE id = ?',
+        [cleanUser, cleanName, cleanEmail, cleanRol, cleanFloor, hash, targetId],
+      )
+    } else {
+      await pool.execute(
+        'UPDATE usuarios SET usuario = ?, nombre_completo = ?, email = ?, rol = ?, piso_asignado = ? WHERE id = ?',
+        [cleanUser, cleanName, cleanEmail, cleanRol, cleanFloor, targetId],
+      )
+    }
+
+    await logEvent({
+      tipo: 'SISTEMA',
+      origen: 'Administración',
+      descripcion: `Usuario "${cleanUser}" actualizado por el administrador`,
+      severidad: 'info',
+      usuario: req.user.usuario,
+    }).catch(() => {})
+
+    res.json({ ok: true })
+  } catch (err) {
+    if (err?.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ message: 'Ese usuario o correo ya pertenece a otra cuenta.' })
+    }
+    console.error('Error en PUT /api/users/:id:', err)
+    res.status(500).json({ message: 'Error al actualizar el usuario.' })
   }
 })
 
@@ -436,8 +738,8 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
           }
         }
       }
-      if (device === 'esp32_1' && (action === 'toggle_led' || action === 'all_leds' || action === 'simulate_unauthorized' || action === 'simulate_rfid')) {
-        return res.status(403).json({ message: 'Solo el administrador puede ejecutar esa acción en áreas comunes.' })
+      if (device === 'esp32_1' && (action === 'simulate_unauthorized' || action === 'simulate_rfid')) {
+        return res.status(403).json({ message: 'Solo el administrador puede ejecutar simulaciones.' })
       }
     }
 

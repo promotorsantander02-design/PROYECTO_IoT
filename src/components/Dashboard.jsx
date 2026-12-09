@@ -14,6 +14,7 @@ import {
   UserPlus,
   UserX,
   UserCheck,
+  Pencil,
   Trash2,
   Settings,
   LogOut,
@@ -99,10 +100,12 @@ export default function Dashboard({ user, onLogout }) {
   const [newUserForm, setNewUserForm] = useState({
     usuario: '',
     nombre_completo: '',
+    email: '',
     password: '',
     rol: 'residente',
     piso_asignado: '2',
   })
+  const [editingUser, setEditingUser] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [eventFilter, setEventFilter] = useState('TODOS')
   const [camPreviewOpen, setCamPreviewOpen] = useState(false)
@@ -194,6 +197,7 @@ export default function Dashboard({ user, onLogout }) {
       setNewUserForm({
         usuario: '',
         nombre_completo: '',
+        email: '',
         password: '',
         rol: 'residente',
         piso_asignado: '2',
@@ -202,6 +206,41 @@ export default function Dashboard({ user, onLogout }) {
       showToast(`Usuario "${data.user.usuario}" creado en TiDB Cloud.`)
     } catch {
       showToast('Error al crear el usuario.')
+    } finally {
+      setBusyKey(null)
+    }
+  }
+
+  const handleSaveEditUser = async (e) => {
+    e.preventDefault()
+    if (!editingUser) return
+    setBusyKey(`edit-${editingUser.id}`)
+    try {
+      const res = await fetch(`/api/users/${editingUser.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          usuario: editingUser.usuario,
+          nombre_completo: editingUser.nombre_completo,
+          email: editingUser.email || '',
+          password: editingUser.password || '',
+          rol: editingUser.rol,
+          piso_asignado: editingUser.rol === 'administrador' ? null : Number(editingUser.piso_asignado),
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        showToast(data.message || 'No se pudo actualizar el usuario.')
+        return
+      }
+      setEditingUser(null)
+      fetchUsers()
+      showToast(`Usuario "${editingUser.usuario}" actualizado en TiDB Cloud.`)
+    } catch {
+      showToast('Error actualizando el usuario.')
     } finally {
       setBusyKey(null)
     }
@@ -377,8 +416,8 @@ export default function Dashboard({ user, onLogout }) {
 
   const piso1On = (esp1.l1 ? 1 : 0) + (esp1.l2 ? 1 : 0)
   const allowedEsp2Items = ESP2_PIN_MAP.filter((p) => allowedFloorsAsc.includes(p.piso))
-  const totalLightsCount = isAdmin ? 2 + allowedEsp2Items.length : allowedEsp2Items.length
-  const totalLightsOn = (isAdmin ? piso1On : 0) + allowedEsp2Items.filter((p) => esp2Leds[p.idx]).length
+  const totalLightsCount = 2 + allowedEsp2Items.length
+  const totalLightsOn = piso1On + allowedEsp2Items.filter((p) => esp2Leds[p.idx]).length
   const totalLightsOff = totalLightsCount - totalLightsOn
   const lightsPercent = totalLightsCount > 0 ? Math.round((totalLightsOn / totalLightsCount) * 100) : 0
   const isAlarm = Boolean(esp1.alarma || !esp1.magnet)
@@ -967,74 +1006,72 @@ export default function Dashboard({ user, onLogout }) {
                 </div>
 
                 <div className="section-bar">
-                  <h2>{isAdmin ? 'Control por piso' : `Tu departamento (Piso ${assignedFloor})`}</h2>
+                  <h2>{isAdmin ? 'Control por piso' : `Áreas comunes y tu Departamento ${assignedDepto}`}</h2>
                   <span>
                     {isAdmin
                       ? '4 pisos · 14 luces'
-                      : `Departamento ${assignedDepto} · 4 luces`}
+                      : `Piso 1 + Depto. ${assignedDepto} · 6 luces`}
                   </span>
                 </div>
 
-                <div className={isAdmin ? 'split-1-1' : ''}>
-                  {/* PISO 01: Áreas comunes (Solo Administrador) */}
-                  {isAdmin && (
-                    <section className="editorial-card">
-                      <div className="card-header">
-                        <div>
-                          <div className="card-kicker">PISO 01</div>
-                          <h3 className="card-serif-title">Áreas comunes</h3>
-                          <span style={{ fontSize: '0.74rem', color: '#8f8b81' }}>
-                            {piso1On} de 2 luces encendidas
-                          </span>
-                        </div>
-                        <div className="access-btn-group">
-                          <button
-                            type="button"
-                            className={`btn ${piso1On === 2 ? 'btn-gold' : 'btn-outline'}`}
-                            onClick={() => sendControl('esp32_1', 'all_leds', { state: true }, 'Piso 1 encendido')}
-                          >
-                            Encender
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-outline"
-                            onClick={() => sendControl('esp32_1', 'all_leds', { state: false }, 'Piso 1 apagado')}
-                          >
-                            Apagar
-                          </button>
-                        </div>
+                <div className="split-1-1">
+                  {/* PISO 01: Áreas comunes (accesible para Admin y Residentes) */}
+                  <section className="editorial-card">
+                    <div className="card-header">
+                      <div>
+                        <div className="card-kicker">PISO 01</div>
+                        <h3 className="card-serif-title">Áreas comunes</h3>
+                        <span style={{ fontSize: '0.74rem', color: '#8f8b81' }}>
+                          {piso1On} de 2 luces encendidas
+                        </span>
                       </div>
+                      <div className="access-btn-group">
+                        <button
+                          type="button"
+                          className={`btn ${piso1On === 2 ? 'btn-gold' : 'btn-outline'}`}
+                          onClick={() => sendControl('esp32_1', 'all_leds', { state: true }, 'Piso 1 encendido')}
+                        >
+                          Encender
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          onClick={() => sendControl('esp32_1', 'all_leds', { state: false }, 'Piso 1 apagado')}
+                        >
+                          Apagar
+                        </button>
+                      </div>
+                    </div>
 
-                      <div className="rooms-stack">
-                        {PISO1_ROOMS.map((item) => {
-                          const isOn = Boolean(esp1[item.key])
-                          return (
-                            <button
-                              key={item.key}
-                              type="button"
-                              className={`room-tile ${isOn ? 'on' : ''}`}
-                              onClick={() =>
-                                sendControl('esp32_1', 'toggle_led', { led: item.key }, item.room)
-                              }
-                            >
-                              <span className="room-tile-left">
-                                <span className="room-bulb-box">
-                                  <Lightbulb size={16} />
-                                </span>
-                                <span className="room-tile-text">
-                                  <strong>{item.room}</strong>
-                                  <span>{isOn ? 'Encendida' : 'Apagada'}</span>
-                                </span>
+                    <div className="rooms-stack">
+                      {PISO1_ROOMS.map((item) => {
+                        const isOn = Boolean(esp1[item.key])
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            className={`room-tile ${isOn ? 'on' : ''}`}
+                            onClick={() =>
+                              sendControl('esp32_1', 'toggle_led', { led: item.key }, item.room)
+                            }
+                          >
+                            <span className="room-tile-left">
+                              <span className="room-bulb-box">
+                                <Lightbulb size={16} />
                               </span>
-                              <span className="figma-switch" aria-hidden="true">
-                                <span className="figma-switch-knob" />
+                              <span className="room-tile-text">
+                                <strong>{item.room}</strong>
+                                <span>{isOn ? 'Encendida' : 'Apagada'}</span>
                               </span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </section>
-                  )}
+                            </span>
+                            <span className="figma-switch" aria-hidden="true">
+                              <span className="figma-switch-knob" />
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </section>
 
                   {/* Departamentos permitidos según rol */}
                   {allowedFloorsAsc.map((piso) => {
@@ -1479,7 +1516,10 @@ export default function Dashboard({ user, onLogout }) {
                               <tr key={u.id}>
                                 <td>
                                   <strong style={{ display: 'block' }}>{u.nombre_completo}</strong>
-                                  <span style={{ fontSize: '0.73rem', color: '#8f8b81' }}>@{u.usuario}</span>
+                                  <span style={{ fontSize: '0.73rem', color: '#8f8b81' }}>
+                                    @{u.usuario}
+                                    {u.email ? ` · ${u.email}` : ' · Sin correo'}
+                                  </span>
                                 </td>
                                 <td style={{ color: '#5b5851', whiteSpace: 'nowrap' }}>
                                   {u.rol === 'administrador'
@@ -1492,30 +1532,49 @@ export default function Dashboard({ user, onLogout }) {
                                   </span>
                                 </td>
                                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                  {isSelf ? (
-                                    <span style={{ fontSize: '0.74rem', color: '#9a968c' }}>Tu cuenta</span>
-                                  ) : (
-                                    <div className="access-btn-group">
-                                      <button
-                                        type="button"
-                                        className={`btn ${u.activo ? 'btn-outline' : 'btn-gold'}`}
-                                        onClick={() => handleToggleUserStatus(u)}
-                                        disabled={busyKey === `status-${u.id}`}
-                                      >
-                                        {u.activo ? <UserX size={13} /> : <UserCheck size={13} />}
-                                        <span>{u.activo ? 'Deshabilitar' : 'Habilitar'}</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="btn btn-rose"
-                                        onClick={() => handleDeleteUser(u)}
-                                        disabled={busyKey === `del-${u.id}`}
-                                        title="Eliminar usuario"
-                                      >
-                                        <Trash2 size={13} />
-                                      </button>
-                                    </div>
-                                  )}
+                                  <div className="access-btn-group">
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline"
+                                      title="Editar usuario y correo autorizado"
+                                      onClick={() =>
+                                        setEditingUser({
+                                          id: u.id,
+                                          usuario: u.usuario,
+                                          nombre_completo: u.nombre_completo,
+                                          email: u.email || '',
+                                          rol: u.rol,
+                                          piso_asignado: u.piso_asignado ? String(u.piso_asignado) : '2',
+                                          password: '',
+                                        })
+                                      }
+                                    >
+                                      <Pencil size={13} />
+                                      <span>Editar</span>
+                                    </button>
+                                    {!isSelf && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          className={`btn ${u.activo ? 'btn-outline' : 'btn-gold'}`}
+                                          onClick={() => handleToggleUserStatus(u)}
+                                          disabled={busyKey === `status-${u.id}`}
+                                        >
+                                          {u.activo ? <UserX size={13} /> : <UserCheck size={13} />}
+                                          <span>{u.activo ? 'Deshabilitar' : 'Habilitar'}</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="btn btn-rose"
+                                          onClick={() => handleDeleteUser(u)}
+                                          disabled={busyKey === `del-${u.id}`}
+                                          title="Eliminar usuario"
+                                        >
+                                          <Trash2 size={13} />
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
                                 </td>
                               </tr>
                             )
@@ -1547,6 +1606,19 @@ export default function Dashboard({ user, onLogout }) {
                           value={newUserForm.nombre_completo}
                           onChange={(e) =>
                             setNewUserForm({ ...newUserForm, nombre_completo: e.target.value })
+                          }
+                        />
+                      </div>
+
+                      <div className="modal-field">
+                        <label htmlFor="nu-email">Correo autorizado (Google y recuperación)</label>
+                        <input
+                          id="nu-email"
+                          type="email"
+                          placeholder="residente@gmail.com"
+                          value={newUserForm.email}
+                          onChange={(e) =>
+                            setNewUserForm({ ...newUserForm, email: e.target.value })
                           }
                         />
                       </div>
@@ -1628,6 +1700,132 @@ export default function Dashboard({ user, onLogout }) {
           </AnimatePresence>
         </main>
       </div>
+
+      {/* ==================== MODAL EDITAR USUARIO ==================== */}
+      <AnimatePresence>
+        {editingUser && (
+          <motion.div
+            className="modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setEditingUser(null)}
+          >
+            <motion.form
+              className="modal-box"
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={handleSaveEditUser}
+            >
+              <div className="card-header">
+                <h2 className="card-serif-title">Editar usuario</h2>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ padding: '0.35rem' }}
+                  onClick={() => setEditingUser(null)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="modal-field">
+                <label htmlFor="eu-name">Nombre completo</label>
+                <input
+                  id="eu-name"
+                  required
+                  value={editingUser.nombre_completo}
+                  onChange={(e) => setEditingUser({ ...editingUser, nombre_completo: e.target.value })}
+                />
+              </div>
+
+              <div className="modal-field">
+                <label htmlFor="eu-email">Correo autorizado (Google y recuperación)</label>
+                <input
+                  id="eu-email"
+                  type="email"
+                  placeholder="correo@gmail.com"
+                  value={editingUser.email}
+                  onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
+                />
+              </div>
+
+              <div className="user-form-grid">
+                <div className="modal-field">
+                  <label htmlFor="eu-user">Usuario</label>
+                  <input
+                    id="eu-user"
+                    required
+                    value={editingUser.usuario}
+                    onChange={(e) => setEditingUser({ ...editingUser, usuario: e.target.value })}
+                  />
+                </div>
+                <div className="modal-field">
+                  <label htmlFor="eu-pass">Nueva contraseña (opcional)</label>
+                  <input
+                    id="eu-pass"
+                    type="text"
+                    placeholder="Dejar vacío para no cambiar"
+                    value={editingUser.password}
+                    onChange={(e) => setEditingUser({ ...editingUser, password: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              {editingUser.id !== user?.id && (
+                <div className="user-form-grid">
+                  <div className="modal-field">
+                    <label htmlFor="eu-rol">Rol</label>
+                    <select
+                      id="eu-rol"
+                      value={editingUser.rol}
+                      onChange={(e) => setEditingUser({ ...editingUser, rol: e.target.value })}
+                    >
+                      <option value="residente">Residente</option>
+                      <option value="administrador">Administrador</option>
+                    </select>
+                  </div>
+                  {editingUser.rol === 'residente' && (
+                    <div className="modal-field">
+                      <label htmlFor="eu-floor">Departamento</label>
+                      <select
+                        id="eu-floor"
+                        value={editingUser.piso_asignado}
+                        onChange={(e) => setEditingUser({ ...editingUser, piso_asignado: e.target.value })}
+                      >
+                        <option value="2">Departamento 1 (Piso 2)</option>
+                        <option value="3">Departamento 2 (Piso 3)</option>
+                        <option value="4">Departamento 3 (Piso 4)</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="access-btn-group" style={{ width: '100%', marginTop: '0.75rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ flex: 1 }}
+                  onClick={() => setEditingUser(null)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-gold"
+                  style={{ flex: 1 }}
+                  disabled={busyKey === `edit-${editingUser.id}`}
+                >
+                  Guardar cambios
+                </button>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ==================== MODAL CONFIG. IPs ==================== */}
       <AnimatePresence>

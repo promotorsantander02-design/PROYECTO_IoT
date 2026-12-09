@@ -1,6 +1,42 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { User, Lock, Eye, EyeOff, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react'
+import {
+  User,
+  Lock,
+  Mail,
+  KeyRound,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  ArrowLeft,
+  CheckCircle2,
+  AlertCircle,
+} from 'lucide-react'
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
+
+function GoogleIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.29A7.22 7.22 0 0 1 4.9 12c0-.8.14-1.57.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1c.95-2.84 3.6-4.95 6.72-4.95z"
+      />
+    </svg>
+  )
+}
 
 function GoldenVeinsBg() {
   return (
@@ -58,7 +94,6 @@ function GoldenVeinsBg() {
           strokeWidth="2.1"
           d="M -12 318 L 46 352 L 94 406 L 128 468 L 186 508 L 268 518 L 334 552 L 392 612 L 424 662"
         />
-
         <path
           className="vein-fine"
           stroke="url(#goldVeinGrad)"
@@ -155,62 +190,141 @@ const formContainerVariants = {
   visible: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.07,
-      delayChildren: 0.14,
+      staggerChildren: 0.06,
+      delayChildren: 0.1,
     },
   },
   exit: {
     opacity: 0,
-    y: -10,
-    transition: { duration: 0.18 },
+    y: -8,
+    transition: { duration: 0.16 },
   },
 }
 
 const itemVariants = {
-  hidden: { opacity: 0, y: 16 },
+  hidden: { opacity: 0, y: 14 },
   visible: {
     opacity: 1,
     y: 0,
     transition: {
-      duration: 0.42,
+      duration: 0.38,
       ease: [0.22, 1, 0.36, 1],
     },
   },
 }
 
 export default function LoginPage({ onLoginSuccess }) {
+  const [mode, setMode] = useState('login') // 'login' | 'forgot' | 'reset'
   const [usuario, setUsuario] = useState(() => localStorage.getItem('remembered_user') || '')
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem('remembered_user')))
   const [showPassword, setShowPassword] = useState(false)
+
+  // Recuperación por código al correo
+  const [resetEmail, setResetEmail] = useState('')
+  const [resetCode, setResetCode] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isShaking, setIsShaking] = useState(false)
   const [status, setStatus] = useState(null)
+  const googleHiddenBtnRef = useRef(null)
 
   const triggerShake = () => {
     setIsShaking(false)
     requestAnimationFrame(() => setIsShaking(true))
   }
 
-  const handleSubmit = async (e) => {
+  // Inicializar Google Identity Services si existe VITE_GOOGLE_CLIENT_ID
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || mode !== 'login') return
+
+    const initGoogle = () => {
+      if (!window.google?.accounts?.id) return
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: async (response) => {
+          if (!response?.credential) return
+          setIsSubmitting(true)
+          setStatus(null)
+          try {
+            const res = await fetch('/api/auth/google', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ credential: response.credential }),
+            })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) {
+              triggerShake()
+              setStatus({
+                type: 'error',
+                message: data.message || 'Tu correo de Google no está autorizado.',
+              })
+              return
+            }
+            if (data.token) {
+              localStorage.setItem('auth_token', data.token)
+              localStorage.setItem('auth_user', JSON.stringify(data.user))
+            }
+            setStatus({
+              type: 'success',
+              message: `¡Bienvenido, ${data.user?.nombre_completo}! Ingresando...`,
+            })
+            if (onLoginSuccess) {
+              setTimeout(() => onLoginSuccess(data.user, data.token), 350)
+            }
+          } catch {
+            setStatus({ type: 'error', message: 'Error al validar tu cuenta con Google.' })
+          } finally {
+            setIsSubmitting(false)
+          }
+        },
+      })
+
+      if (googleHiddenBtnRef.current) {
+        googleHiddenBtnRef.current.innerHTML = ''
+        window.google.accounts.id.renderButton(googleHiddenBtnRef.current, {
+          theme: 'filled_black',
+          size: 'large',
+          width: 360,
+          text: 'continue_with',
+          shape: 'rectangular',
+        })
+      }
+    }
+
+    const timer = setTimeout(initGoogle, 250)
+    return () => clearTimeout(timer)
+  }, [mode, onLoginSuccess])
+
+  const handleGoogleFallbackClick = () => {
+    if (!GOOGLE_CLIENT_ID) {
+      setStatus({
+        type: 'info',
+        message: 'Agrega VITE_GOOGLE_CLIENT_ID y GOOGLE_CLIENT_ID en Vercel/.env para activar Google.',
+      })
+      return
+    }
+    const realBtn = googleHiddenBtnRef.current?.querySelector('div[role="button"]')
+    if (realBtn) {
+      realBtn.click()
+    } else if (window.google?.accounts?.id) {
+      window.google.accounts.id.prompt()
+    }
+  }
+
+  const handleLoginSubmit = async (e) => {
     e.preventDefault()
     setStatus(null)
 
     if (!usuario.trim() || usuario.trim().length < 3) {
       triggerShake()
-      setStatus({
-        type: 'error',
-        message: 'Por favor, ingresa un usuario válido.',
-      })
+      setStatus({ type: 'error', message: 'Por favor, ingresa un usuario válido.' })
       return
     }
-
     if (password.length < 4) {
       triggerShake()
-      setStatus({
-        type: 'error',
-        message: 'Por favor, ingresa tu contraseña.',
-      })
+      setStatus({ type: 'error', message: 'Por favor, ingresa tu contraseña.' })
       return
     }
 
@@ -221,7 +335,6 @@ export default function LoginPage({ onLoginSuccess }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ usuario: usuario.trim(), password }),
       })
-
       const data = await res.json().catch(() => ({}))
 
       if (!res.ok) {
@@ -253,24 +366,85 @@ export default function LoginPage({ onLoginSuccess }) {
         message: `¡Bienvenido, ${data.user?.nombre_completo || data.user?.usuario}! Ingresando...`,
       })
       if (onLoginSuccess) {
-        setTimeout(() => onLoginSuccess(data.user, data.token), 400)
+        setTimeout(() => onLoginSuccess(data.user, data.token), 350)
       }
     } catch {
       triggerShake()
-      setStatus({
-        type: 'error',
-        message: 'No se pudo conectar con el servidor.',
-      })
+      setStatus({ type: 'error', message: 'No se pudo conectar con el servidor.' })
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  const handleForgotClick = () => {
-    setStatus({
-      type: 'info',
-      message: 'Comunícate con el administrador del edificio para restablecer o actualizar tu clave.',
-    })
+  const handleSendResetCode = async (e) => {
+    e.preventDefault()
+    setStatus(null)
+    if (!resetEmail.trim() || !resetEmail.includes('@')) {
+      triggerShake()
+      setStatus({ type: 'error', message: 'Ingresa tu correo autorizado.' })
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: resetEmail.trim() }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        triggerShake()
+        setStatus({ type: 'error', message: data.message || 'No se pudo enviar el código.' })
+        return
+      }
+      setStatus({ type: 'success', message: data.message })
+      setMode('reset')
+    } catch {
+      setStatus({ type: 'error', message: 'Error de conexión al enviar el código.' })
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleConfirmReset = async (e) => {
+    e.preventDefault()
+    setStatus(null)
+    if (resetCode.trim().length !== 6 || newPassword.length < 4) {
+      triggerShake()
+      setStatus({
+        type: 'error',
+        message: 'Ingresa el código de 6 dígitos y tu nueva contraseña (mín. 4 caracteres).',
+      })
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: resetEmail.trim(),
+          codigo: resetCode.trim(),
+          newPassword,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        triggerShake()
+        setStatus({ type: 'error', message: data.message || 'Código inválido.' })
+        return
+      }
+      setStatus({ type: 'success', message: data.message })
+      setResetCode('')
+      setNewPassword('')
+      setMode('login')
+    } catch {
+      setStatus({ type: 'error', message: 'Error al restablecer la contraseña.' })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -319,148 +493,327 @@ export default function LoginPage({ onLoginSuccess }) {
 
         <section className="right-panel">
           <GoldenVeinsBg />
-          <motion.form
-            className="form-card"
-            onSubmit={handleSubmit}
-            noValidate
-            variants={formContainerVariants}
-            initial="hidden"
-            animate="visible"
-          >
-            <motion.h1 className="form-title" variants={itemVariants}>
-              Iniciar Sesión
-            </motion.h1>
-            <motion.p className="form-subtitle" variants={itemVariants}>
-              Bienvenido a tu edificio inteligente. Ingresa a tu cuenta.
-            </motion.p>
 
-            <motion.div
-              animate={isShaking ? { x: [0, -8, 8, -5, 5, 0] } : { x: 0 }}
-              transition={{ duration: 0.36 }}
-              onAnimationComplete={() => setIsShaking(false)}
-            >
-              <motion.div className="field-group" variants={itemVariants}>
-                <label htmlFor="usuario" className="field-label">
-                  Usuario
-                </label>
-                <div
-                  className={`input-wrapper ${
-                    status?.type === 'error' && usuario.trim().length < 3 ? 'has-error' : ''
-                  }`}
-                >
-                  <span className="input-icon">
-                    <User size={18} strokeWidth={1.9} />
-                  </span>
-                  <input
-                    id="usuario"
-                    type="text"
-                    className="text-input"
-                    placeholder="Ingresa tu usuario"
-                    value={usuario}
-                    onChange={(e) => setUsuario(e.target.value)}
-                    autoComplete="username"
-                  />
-                </div>
-              </motion.div>
+          <AnimatePresence mode="wait">
+            {mode === 'login' && (
+              <motion.form
+                key="login"
+                className="form-card"
+                onSubmit={handleLoginSubmit}
+                noValidate
+                variants={formContainerVariants}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+              >
+                <motion.h1 className="form-title" variants={itemVariants}>
+                  Iniciar Sesión
+                </motion.h1>
+                <motion.p className="form-subtitle" variants={itemVariants}>
+                  Bienvenido a tu edificio inteligente. Ingresa a tu cuenta.
+                </motion.p>
 
-              <motion.div className="field-group compact" variants={itemVariants}>
-                <label htmlFor="password" className="field-label">
-                  Contraseña
-                </label>
-                <div
-                  className={`input-wrapper ${
-                    status?.type === 'error' && password.length < 4 ? 'has-error' : ''
-                  }`}
+                <motion.div
+                  animate={isShaking ? { x: [0, -8, 8, -5, 5, 0] } : { x: 0 }}
+                  transition={{ duration: 0.36 }}
+                  onAnimationComplete={() => setIsShaking(false)}
                 >
-                  <span className="input-icon">
-                    <Lock size={18} strokeWidth={1.9} />
-                  </span>
-                  <input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    className="text-input"
-                    placeholder="Ingresa tu contraseña"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="current-password"
+                  <motion.div className="field-group" variants={itemVariants}>
+                    <label htmlFor="usuario" className="field-label">
+                      Usuario
+                    </label>
+                    <div className="input-wrapper">
+                      <span className="input-icon">
+                        <User size={18} strokeWidth={1.9} />
+                      </span>
+                      <input
+                        id="usuario"
+                        type="text"
+                        className="text-input"
+                        placeholder="Ingresa tu usuario"
+                        value={usuario}
+                        onChange={(e) => setUsuario(e.target.value)}
+                        autoComplete="username"
+                      />
+                    </div>
+                  </motion.div>
+
+                  <motion.div className="field-group compact" variants={itemVariants}>
+                    <label htmlFor="password" className="field-label">
+                      Contraseña
+                    </label>
+                    <div className="input-wrapper">
+                      <span className="input-icon">
+                        <Lock size={18} strokeWidth={1.9} />
+                      </span>
+                      <input
+                        id="password"
+                        type={showPassword ? 'text' : 'password'}
+                        className="text-input"
+                        placeholder="Ingresa tu contraseña"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        autoComplete="current-password"
+                      />
+                      <motion.button
+                        type="button"
+                        className="toggle-password-btn"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        whileTap={{ scale: 0.88 }}
+                        aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                      >
+                        {showPassword ? <Eye size={19} strokeWidth={1.9} /> : <EyeOff size={19} strokeWidth={1.9} />}
+                      </motion.button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+
+                <motion.div className="options-row" variants={itemVariants}>
+                  <label className="remember-label">
+                    <input
+                      type="checkbox"
+                      className="remember-checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                    />
+                    <span>Recordarme</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => {
+                      setStatus(null)
+                      setMode('forgot')
+                    }}
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </button>
+                </motion.div>
+
+                <motion.button
+                  type="submit"
+                  className="submit-btn"
+                  disabled={isSubmitting}
+                  variants={itemVariants}
+                  whileHover={{ scale: 1.015 }}
+                  whileTap={{ scale: 0.98 }}
+                >
+                  {isSubmitting ? (
+                    <span className="spinner" aria-label="Cargando" />
+                  ) : (
+                    <>
+                      <span>Ingresar</span>
+                      <span className="arrow-icon">
+                        <ArrowRight size={18} strokeWidth={2.4} />
+                      </span>
+                    </>
+                  )}
+                </motion.button>
+
+                <motion.div className="divider-row" variants={itemVariants}>
+                  <span className="divider-line" />
+                  <span className="divider-text">o continúa con</span>
+                  <span className="divider-line" />
+                </motion.div>
+
+                <motion.div className="social-row" variants={itemVariants} style={{ position: 'relative' }}>
+                  <div
+                    ref={googleHiddenBtnRef}
+                    style={{
+                      position: 'absolute',
+                      opacity: 0,
+                      pointerEvents: 'none',
+                      width: 0,
+                      height: 0,
+                      overflow: 'hidden',
+                    }}
                   />
                   <motion.button
                     type="button"
-                    className="toggle-password-btn"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    whileTap={{ scale: 0.88 }}
-                    aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    className="google-btn-full"
+                    onClick={handleGoogleFallbackClick}
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.98 }}
                   >
-                    {showPassword ? <Eye size={19} strokeWidth={1.9} /> : <EyeOff size={19} strokeWidth={1.9} />}
+                    <GoogleIcon />
+                    <span>Continuar con Google</span>
                   </motion.button>
-                </div>
-              </motion.div>
-            </motion.div>
-
-            <motion.div className="options-row" variants={itemVariants}>
-              <label className="remember-label">
-                <input
-                  type="checkbox"
-                  className="remember-checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                />
-                <span>Recordarme</span>
-              </label>
-              <button type="button" className="text-link" onClick={handleForgotClick}>
-                ¿Olvidaste tu contraseña?
-              </button>
-            </motion.div>
-
-            <motion.button
-              type="submit"
-              className="submit-btn"
-              disabled={isSubmitting}
-              variants={itemVariants}
-              whileHover={{ scale: 1.015 }}
-              whileTap={{ scale: 0.98 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 22 }}
-            >
-              {isSubmitting ? (
-                <span className="spinner" aria-label="Cargando" />
-              ) : (
-                <>
-                  <span>Ingresar</span>
-                  <span className="arrow-icon">
-                    <ArrowRight size={18} strokeWidth={2.4} />
-                  </span>
-                </>
-              )}
-            </motion.button>
-
-            <motion.p
-              className="register-prompt"
-              variants={itemVariants}
-              style={{ marginTop: '1.25rem', fontSize: '0.78rem', color: 'rgba(255,255,255,0.58)' }}
-            >
-              Acceso restringido. Las cuentas son administradas únicamente por la administración del edificio.
-            </motion.p>
-
-            <AnimatePresence>
-              {status && (
-                <motion.div
-                  className={`status-banner ${status.type}`}
-                  initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                  transition={{ duration: 0.25 }}
-                  role="status"
-                >
-                  {status.type === 'error' ? (
-                    <AlertCircle size={18} style={{ flexShrink: 0 }} />
-                  ) : (
-                    <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
-                  )}
-                  <span>{status.message}</span>
                 </motion.div>
-              )}
-            </AnimatePresence>
-          </motion.form>
+
+                <motion.p
+                  className="register-prompt"
+                  variants={itemVariants}
+                  style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.55)' }}
+                >
+                  Solo pueden ingresar cuentas y correos autorizados por el administrador.
+                </motion.p>
+              </motion.form>
+            )}
+
+            {mode === 'forgot' && (
+              <motion.form
+                key="forgot"
+                className="form-card"
+                onSubmit={handleSendResetCode}
+                noValidate
+                variants={formContainerVariants}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+              >
+                <motion.h1 className="form-title" variants={itemVariants}>
+                  Recuperar Clave
+                </motion.h1>
+                <motion.p className="form-subtitle" variants={itemVariants}>
+                  Ingresa tu correo autorizado y te enviaremos un código de 6 dígitos.
+                </motion.p>
+
+                <motion.div className="field-group" variants={itemVariants}>
+                  <label htmlFor="resetEmail" className="field-label">
+                    Correo autorizado
+                  </label>
+                  <div className="input-wrapper">
+                    <span className="input-icon">
+                      <Mail size={18} strokeWidth={1.9} />
+                    </span>
+                    <input
+                      id="resetEmail"
+                      type="email"
+                      className="text-input"
+                      placeholder="tu_correo@gmail.com"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                    />
+                  </div>
+                </motion.div>
+
+                <motion.button
+                  type="submit"
+                  className="submit-btn"
+                  disabled={isSubmitting}
+                  variants={itemVariants}
+                >
+                  {isSubmitting ? <span className="spinner" /> : <span>Enviar código al correo</span>}
+                </motion.button>
+
+                <motion.div className="register-prompt" variants={itemVariants} style={{ marginTop: '1rem' }}>
+                  <button
+                    type="button"
+                    className="register-link"
+                    onClick={() => {
+                      setStatus(null)
+                      setMode('login')
+                    }}
+                  >
+                    <ArrowLeft size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                    Volver a Iniciar Sesión
+                  </button>
+                </motion.div>
+              </motion.form>
+            )}
+
+            {mode === 'reset' && (
+              <motion.form
+                key="reset"
+                className="form-card"
+                onSubmit={handleConfirmReset}
+                noValidate
+                variants={formContainerVariants}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+              >
+                <motion.h1 className="form-title" variants={itemVariants}>
+                  Nuevo Acceso
+                </motion.h1>
+                <motion.p className="form-subtitle" variants={itemVariants}>
+                  Ingresa el código enviado a <strong>{resetEmail}</strong> y tu nueva contraseña.
+                </motion.p>
+
+                <motion.div className="field-group" variants={itemVariants}>
+                  <label htmlFor="resetCode" className="field-label">
+                    Código de 6 dígitos
+                  </label>
+                  <div className="input-wrapper">
+                    <span className="input-icon">
+                      <KeyRound size={18} strokeWidth={1.9} />
+                    </span>
+                    <input
+                      id="resetCode"
+                      type="text"
+                      maxLength={6}
+                      className="text-input"
+                      placeholder="Ej. 482910"
+                      value={resetCode}
+                      onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ''))}
+                    />
+                  </div>
+                </motion.div>
+
+                <motion.div className="field-group" variants={itemVariants}>
+                  <label htmlFor="newPassword" className="field-label">
+                    Nueva contraseña
+                  </label>
+                  <div className="input-wrapper">
+                    <span className="input-icon">
+                      <Lock size={18} strokeWidth={1.9} />
+                    </span>
+                    <input
+                      id="newPassword"
+                      type="password"
+                      className="text-input"
+                      placeholder="Mínimo 4 caracteres"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                    />
+                  </div>
+                </motion.div>
+
+                <motion.button
+                  type="submit"
+                  className="submit-btn"
+                  disabled={isSubmitting}
+                  variants={itemVariants}
+                >
+                  {isSubmitting ? <span className="spinner" /> : <span>Restablecer contraseña</span>}
+                </motion.button>
+
+                <motion.div className="register-prompt" variants={itemVariants} style={{ marginTop: '1rem' }}>
+                  <button
+                    type="button"
+                    className="register-link"
+                    onClick={() => {
+                      setStatus(null)
+                      setMode('login')
+                    }}
+                  >
+                    Volver a Iniciar Sesión
+                  </button>
+                </motion.div>
+              </motion.form>
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {status && (
+              <motion.div
+                className={`status-banner ${status.type}`}
+                style={{ position: 'absolute', bottom: '1.1rem', left: '2.5rem', right: '2.5rem', zIndex: 5 }}
+                initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                transition={{ duration: 0.25 }}
+                role="status"
+              >
+                {status.type === 'error' ? (
+                  <AlertCircle size={18} style={{ flexShrink: 0 }} />
+                ) : (
+                  <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
+                )}
+                <span>{status.message}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </section>
       </main>
     </div>
