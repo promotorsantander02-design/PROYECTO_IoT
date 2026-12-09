@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { User, Eye, EyeOff, ArrowRight, BadgeCheck, CheckCircle2, AlertCircle } from 'lucide-react'
+import { User, Lock, Eye, EyeOff, ArrowRight, BadgeCheck, CheckCircle2, AlertCircle } from 'lucide-react'
 
 function GoldenVeinsBg() {
   return (
@@ -228,8 +228,9 @@ const itemVariants = {
 export default function LoginPage({ onLoginSuccess }) {
   const [mode, setMode] = useState('login') // 'login' | 'register' | 'forgot'
   const [nombreCompleto, setNombreCompleto] = useState('')
-  const [usuario, setUsuario] = useState('')
+  const [usuario, setUsuario] = useState(() => localStorage.getItem('remembered_user') || '')
   const [password, setPassword] = useState('')
+  const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem('remembered_user')))
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isShaking, setIsShaking] = useState(false)
@@ -315,6 +316,11 @@ export default function LoginPage({ onLoginSuccess }) {
       }
 
       if (mode === 'login') {
+        if (rememberMe) {
+          localStorage.setItem('remembered_user', usuario.trim())
+        } else {
+          localStorage.removeItem('remembered_user')
+        }
         if (data.token) {
           localStorage.setItem('auth_token', data.token)
           localStorage.setItem('auth_user', JSON.stringify(data.user))
@@ -430,6 +436,13 @@ export default function LoginPage({ onLoginSuccess }) {
               <motion.h1 className="form-title" variants={itemVariants}>
                 {titleText}
               </motion.h1>
+              <motion.p className="form-subtitle" variants={itemVariants}>
+                {mode === 'login'
+                  ? 'Bienvenido a tu edificio inteligente. Ingresa a tu cuenta.'
+                  : mode === 'register'
+                    ? 'Crea tu cuenta para acceder al control del edificio.'
+                    : 'Ingresa tu usuario para recibir ayuda con tu acceso.'}
+              </motion.p>
 
               <motion.div
                 animate={
@@ -504,7 +517,7 @@ export default function LoginPage({ onLoginSuccess }) {
                       }`}
                     >
                       <span className="input-icon">
-                        <ShieldKeyIcon />
+                        <Lock size={18} strokeWidth={1.9} />
                       </span>
                       <input
                         id="password"
@@ -539,9 +552,18 @@ export default function LoginPage({ onLoginSuccess }) {
                 )}
               </motion.div>
 
-              {/* ¿Olvidaste tu contraseña? */}
+              {/* Recordarme y ¿Olvidaste tu contraseña? */}
               {mode === 'login' && (
-                <motion.div className="forgot-row" variants={itemVariants}>
+                <motion.div className="options-row" variants={itemVariants}>
+                  <label className="remember-label">
+                    <input
+                      type="checkbox"
+                      className="remember-checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                    />
+                    <span>Recordarme</span>
+                  </label>
                   <button
                     type="button"
                     className="text-link"
@@ -552,59 +574,7 @@ export default function LoginPage({ onLoginSuccess }) {
                 </motion.div>
               )}
 
-              {/* Separador y botón de Google */}
-              {mode !== 'forgot' && (
-                <>
-                  <motion.div className="divider-row" variants={itemVariants}>
-                    <span className="divider-line" />
-                    <span className="divider-text">o continúa con</span>
-                    <span className="divider-line" />
-                  </motion.div>
-
-                  <motion.div className="social-row" variants={itemVariants}>
-                    <motion.button
-                      type="button"
-                      className="google-btn"
-                      onClick={handleGoogleClick}
-                      whileHover={{ scale: 1.1, y: -2 }}
-                      whileTap={{ scale: 0.94 }}
-                      transition={{ type: 'spring', stiffness: 420, damping: 18 }}
-                      aria-label="Continuar con Google"
-                    >
-                      <GoogleIcon />
-                    </motion.button>
-                  </motion.div>
-                </>
-              )}
-
-              {/* Enlace para alternar entre Iniciar Sesión y Registro */}
-              <motion.div className="register-prompt" variants={itemVariants}>
-                {mode === 'login' ? (
-                  <>
-                    <div>¿No tienes una cuenta?</div>
-                    <button
-                      type="button"
-                      className="register-link"
-                      onClick={() => switchMode('register')}
-                    >
-                      Regístrate aquí
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <div>¿Ya tienes una cuenta?</div>
-                    <button
-                      type="button"
-                      className="register-link"
-                      onClick={() => switchMode('login')}
-                    >
-                      Volver a Iniciar Sesión
-                    </button>
-                  </>
-                )}
-              </motion.div>
-
-              {/* Botón principal rojo */}
+              {/* Botón principal dorado */}
               <motion.button
                 type="submit"
                 className="submit-btn"
@@ -620,11 +590,63 @@ export default function LoginPage({ onLoginSuccess }) {
                   <>
                     <span>{buttonText}</span>
                     <span className="arrow-icon">
-                      <ArrowRight size={19} strokeWidth={2.3} />
+                      <ArrowRight size={18} strokeWidth={2.4} />
                     </span>
                   </>
                 )}
               </motion.button>
+
+              {/* Separador y botón completo de Google */}
+              {mode !== 'forgot' && (
+                <>
+                  <motion.div className="divider-row" variants={itemVariants}>
+                    <span className="divider-line" />
+                    <span className="divider-text">o continúa con</span>
+                    <span className="divider-line" />
+                  </motion.div>
+
+                  <motion.div className="social-row" variants={itemVariants}>
+                    <motion.button
+                      type="button"
+                      className="google-btn-full"
+                      onClick={handleGoogleClick}
+                      whileHover={{ scale: 1.01 }}
+                      whileTap={{ scale: 0.98 }}
+                      transition={{ type: 'spring', stiffness: 400, damping: 22 }}
+                    >
+                      <GoogleIcon />
+                      <span>Continuar con Google</span>
+                    </motion.button>
+                  </motion.div>
+                </>
+              )}
+
+              {/* Enlace para alternar entre Iniciar Sesión y Registro */}
+              <motion.div className="register-prompt" variants={itemVariants}>
+                {mode === 'login' ? (
+                  <>
+                    <span>¿No tienes una cuenta?</span>
+                    <button
+                      type="button"
+                      className="register-link"
+                      onClick={() => switchMode('register')}
+                    >
+                      Regístrate aquí
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span>¿Ya tienes una cuenta?</span>
+                    <button
+                      type="button"
+                      className="register-link"
+                      onClick={() => switchMode('login')}
+                    >
+                      Volver a Iniciar Sesión
+                    </button>
+                  </>
+                )}
+              </motion.div>
 
               {/* Mensaje de estado */}
               <AnimatePresence>
