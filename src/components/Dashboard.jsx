@@ -293,15 +293,14 @@ export default function Dashboard({ user, onLogout }) {
     }
   }
 
-  useEffect(() => {
-    if (configOpen) {
-      setIpForm({
-        esp32_1_ip: devices.esp32_1?.ip_local || '10.171.215.100',
-        esp32_2_ip: devices.esp32_2?.ip_local || '10.171.215.239',
-        esp32_cam_ip: devices.esp32_cam?.ip_local || '10.221.37.2',
-      })
-    }
-  }, [configOpen, devices])
+  const openConfigModal = () => {
+    setIpForm({
+      esp32_1_ip: devices.esp32_1?.ip_local || '',
+      esp32_2_ip: devices.esp32_2?.ip_local || '',
+      esp32_cam_ip: devices.esp32_cam?.ip_local || '',
+    })
+    setConfigOpen(true)
+  }
 
   // Control directo LAN desde navegador (funciona incluso desde Vercel en la misma WiFi)
   const fireBrowserLanCommand = (device, action, params = {}) => {
@@ -499,7 +498,7 @@ export default function Dashboard({ user, onLogout }) {
             <button
               type="button"
               className="sidebar-nav-btn"
-              onClick={() => setConfigOpen(true)}
+              onClick={openConfigModal}
             >
               <Settings size={15} />
               <span>Config. IPs</span>
@@ -1839,6 +1838,7 @@ export default function Dashboard({ user, onLogout }) {
           >
             <motion.form
               className="modal-box"
+              autoComplete="off"
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
@@ -1860,6 +1860,10 @@ export default function Dashboard({ user, onLogout }) {
                 <label htmlFor="ip1">ESP32 #1 (Piso 1, Cochera, RFID, Alarma)</label>
                 <input
                   id="ip1"
+                  name="esp_node_1_addr"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Ej. 10.221.37.10"
                   value={ipForm.esp32_1_ip}
                   onChange={(e) => setIpForm({ ...ipForm, esp32_1_ip: e.target.value })}
                 />
@@ -1868,6 +1872,10 @@ export default function Dashboard({ user, onLogout }) {
                 <label htmlFor="ip2">ESP32 #2 (Iluminación Pisos 2, 3 y 4)</label>
                 <input
                   id="ip2"
+                  name="esp_node_2_addr"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Ej. 10.221.37.20"
                   value={ipForm.esp32_2_ip}
                   onChange={(e) => setIpForm({ ...ipForm, esp32_2_ip: e.target.value })}
                 />
@@ -1876,6 +1884,10 @@ export default function Dashboard({ user, onLogout }) {
                 <label htmlFor="ipcam">ESP32-CAM (Cámara de Acceso)</label>
                 <input
                   id="ipcam"
+                  name="esp_cam_addr"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Ej. 10.221.37.2"
                   value={ipForm.esp32_cam_ip}
                   onChange={(e) => setIpForm({ ...ipForm, esp32_cam_ip: e.target.value })}
                 />
