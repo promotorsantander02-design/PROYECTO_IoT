@@ -36,6 +36,34 @@ void enqueueCloudCommand(const String& line) {
   portEXIT_CRITICAL(&cloudQueueMux);
 }
 
+// Cola de telemetría (Núcleo 1 -> Núcleo 0) para enviar eventos de puerta/RFID/intruso en 0ms sin bloquear
+#define TELEMETRY_QUEUE_SIZE 12
+String telemetryQueue[TELEMETRY_QUEUE_SIZE];
+volatile int telemetryHead = 0;
+volatile int telemetryTail = 0;
+
+void enqueueTelemetryPayload(const String& jsonPayload) {
+  portENTER_CRITICAL(&cloudQueueMux);
+  int nextTail = (telemetryTail + 1) % TELEMETRY_QUEUE_SIZE;
+  if (nextTail != telemetryHead) {
+    telemetryQueue[telemetryTail] = jsonPayload;
+    telemetryTail = nextTail;
+  }
+  portEXIT_CRITICAL(&cloudQueueMux);
+}
+
+bool dequeueTelemetryPayload(String& out) {
+  bool ok = false;
+  portENTER_CRITICAL(&cloudQueueMux);
+  if (telemetryHead != telemetryTail) {
+    out = telemetryQueue[telemetryHead];
+    telemetryHead = (telemetryHead + 1) % TELEMETRY_QUEUE_SIZE;
+    ok = true;
+  }
+  portEXIT_CRITICAL(&cloudQueueMux);
+  return ok;
+}
+
 bool dequeueCloudCommand(String& out) {
   bool ok = false;
   portENTER_CRITICAL(&cloudQueueMux);
@@ -179,24 +207,11 @@ void showBootMessage() {
   lcd.print("Iniciando...");
 }
 
-// Envía eventos y estado a TiDB Cloud vía Vercel sin bloquear el modo offline
+// Encola eventos y estado hacia TiDB Cloud en 0ms (el Núcleo 0 realiza el envío HTTPS sin bloquear Core 1)
 void sendTelemetryToCloud(const String& tipo, const String& descripcion, const String& severidad, const String& uidRfid = "") {
   if (WiFi.status() != WL_CONNECTED) {
     return; // Modo local offline: no hace nada y el hardware sigue funcionando
   }
-
-  WiFiClientSecure client;
-  client.setInsecure();
-
-  HTTPClient http;
-  http.setConnectTimeout(1500);
-  http.setTimeout(2000);
-
-  if (!http.begin(client, CLOUD_TELEMETRY_URL)) {
-    return;
-  }
-
-  http.addHeader("Content-Type", "application/json");
 
   String payload = "{";
   payload += "\"device_id\":\"esp32_1\",";
@@ -217,9 +232,7 @@ void sendTelemetryToCloud(const String& tipo, const String& descripcion, const S
   }
   payload += "}}";
 
-  int httpCode = http.POST(payload);
-  Serial.printf("Telemetria nube [%s] -> HTTP %d\n", tipo.c_str(), httpCode);
-  http.end();
+  enqueueTelemetryPayload(payload);
 }
 
 void setCochera(bool abrir, unsigned long autoCloseMs = 0, bool sonarBuzzer = false) {
@@ -265,12 +278,18 @@ void updateMagnetAndAlarm() {
       buzzerNextToggleAt = 0;
       lcdRestoreAt = 0;
       updateDisplay();
-      sendTelemetryToCloud("SISTEMA", "Puerta principal cerrada (Sensor magnetico G27)", "info");
+      sendTelemetryToCloud("PUERTA_PRINCIPAL", "Puerta principal CERRADA (Sensor magnetico G27)", "info");
     } else {
       if (now < rfidAuthorizedUntil) {
         // Apertura autorizada dentro del periodo de gracia RFID
         alarmActive = false;
         showTemporaryLcd("Puerta Abierta", "Acceso Valido", 2000);
+        sendTelemetryToCloud(
+          "PUERTA_PRINCIPAL",
+          "Puerta principal ABIERTA con acceso RFID valido (Sensor magnetico G27)",
+          "success",
+          lastUid
+        );
       } else {
         // Apertura NO autorizada sin RFID previo
         alarmActive = true;
@@ -282,7 +301,7 @@ void updateMagnetAndAlarm() {
           unauthorizedReported = true;
           sendTelemetryToCloud(
             "ACCESO_NO_AUTORIZADO",
-            "ALERTA: Puerta abierta sin tarjeta RFID (Sensor magnetico G27) - Alarma activada",
+            "ALERTA INTRUSO: Puerta principal abierta sin tarjeta RFID (Sensor G27) - Alarma activada",
             "danger"
           );
         }
@@ -386,13 +405,12 @@ void handleRfidScan() {
     setBuzzerDirect(false);
     beep(120);
 
-    // Mensaje exigido en LCD: Acceso Permitido + Departamento
+    // Mensaje exigido en LCD: Acceso Permitido + Departamento (solo puerta principal, NO abre la cochera)
     showTemporaryLcd("Acceso Permitido", label + " OK", LCD_MESSAGE_MS);
-    setCochera(true, TIEMPO_APERTURA_MS, false);
 
     sendTelemetryToCloud(
       "ACCESO_RFID",
-      "Acceso permitido por tarjeta RFID — " + label + " (" + scannedUid + ")",
+      "Acceso permitido en puerta principal por tarjeta RFID — " + label + " (" + scannedUid + ")",
       "success",
       scannedUid
     );
@@ -626,6 +644,18 @@ void cloudPollTask(void* pvParameters) {
 
   for (;;) {
     if (WiFi.status() == WL_CONNECTED) {
+      // 1) Enviar primero cualquier evento de puerta/RFID/intruso pendiente
+      String tPayload;
+      while (dequeueTelemetryPayload(tPayload)) {
+        if (http.begin(client, CLOUD_TELEMETRY_URL)) {
+          http.addHeader("Content-Type", "application/json");
+          int tCode = http.POST(tPayload);
+          Serial.printf("Telemetria nube enviada -> HTTP %d\n", tCode);
+          if (tCode < 0) http.end();
+        }
+      }
+
+      // 2) Consultar comandos remotos pendientes
       if (http.begin(client, CLOUD_COMMANDS_URL)) {
         int code = http.GET();
         if (code == 200) {

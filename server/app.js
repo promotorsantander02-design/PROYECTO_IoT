@@ -862,14 +862,13 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
           usuario: actor,
         })
       } else if (action === 'simulate_rfid') {
-        const uid = params.uid || 'E7:3B:91:4A'
+        const uid = params.uid || 'B3:9F:51:25'
         current.uid = uid
-        current.cochera = true
         current.alarma = false
         await logEvent({
           tipo: 'ACCESO_RFID',
           origen: 'Puerta Principal',
-          descripcion: `Acceso permitido con tarjeta RFID (${uid})`,
+          descripcion: `Acceso permitido en puerta principal con tarjeta RFID (${uid})`,
           severidad: 'success',
           usuario: actor,
           uid_rfid: uid,

@@ -146,7 +146,7 @@ export default function Dashboard({ user, onLogout }) {
 
   useEffect(() => {
     fetchState()
-    const timer = setInterval(fetchState, 4000)
+    const timer = setInterval(fetchState, 1500)
     return () => clearInterval(timer)
   }, [fetchState])
 
@@ -600,9 +600,21 @@ export default function Dashboard({ user, onLogout }) {
                       Supervisa la iluminación, los accesos y la actividad reciente.
                     </p>
                   </div>
-                  <span className={`status-pill ${isAlarm ? 'danger' : 'safe'}`}>
-                    {isAlarm ? <ShieldAlert size={14} /> : <ShieldCheck size={14} />}
-                    <span>{isAlarm ? 'Alerta activa' : 'Edificio seguro'}</span>
+                  <span className={`status-pill ${esp1.alarma ? 'danger' : !esp1.magnet ? 'gold' : 'safe'}`}>
+                    {esp1.alarma ? (
+                      <ShieldAlert size={14} />
+                    ) : !esp1.magnet ? (
+                      <DoorOpen size={14} />
+                    ) : (
+                      <ShieldCheck size={14} />
+                    )}
+                    <span>
+                      {esp1.alarma
+                        ? '¡INTRUSO EN PUERTA PRINCIPAL!'
+                        : !esp1.magnet
+                          ? 'Puerta principal abierta'
+                          : 'Edificio seguro · Puerta cerrada'}
+                    </span>
                   </span>
                 </div>
 
@@ -753,9 +765,11 @@ export default function Dashboard({ user, onLogout }) {
                   <section className="editorial-card">
                     <div className="card-header">
                       <h2 className="card-serif-title">Control de acceso</h2>
-                      <span className={`status-pill ${esp1.magnet ? 'safe' : 'danger'}`}>
-                        {esp1.magnet ? <ShieldCheck size={13} /> : <ShieldAlert size={13} />}
-                        <span>G27 {esp1.magnet ? 'cerrado' : 'abierto'}</span>
+                      <span className={`status-pill ${esp1.alarma ? 'danger' : !esp1.magnet ? 'gold' : 'safe'}`}>
+                        {esp1.alarma ? <ShieldAlert size={13} /> : !esp1.magnet ? <DoorOpen size={13} /> : <ShieldCheck size={13} />}
+                        <span>
+                          {esp1.alarma ? 'Intruso' : esp1.magnet ? 'Puerta cerrada' : 'Puerta abierta'}
+                        </span>
                       </span>
                     </div>
 
@@ -786,8 +800,14 @@ export default function Dashboard({ user, onLogout }) {
 
                     <div className="access-row">
                       <div className="access-row-info">
-                        <strong>Puerta y alarma</strong>
-                        <span>{isAlarm ? 'Alarma activa' : 'Sin incidencias'}</span>
+                        <strong>Puerta principal y alarma</strong>
+                        <span>
+                          {esp1.alarma
+                            ? '¡INTRUSO! Apertura sin RFID · Buzzer activo'
+                            : !esp1.magnet
+                              ? 'Puerta abierta (acceso autorizado)'
+                              : 'Puerta cerrada · Sensor G27 seguro'}
+                        </span>
                       </div>
                       <div className="access-btn-group">
                         <button
@@ -847,7 +867,8 @@ export default function Dashboard({ user, onLogout }) {
                     <div className="filter-tabs-row">
                       {[
                         { id: 'TODOS', label: 'Todos' },
-                        { id: 'ACCESO_NO_AUTORIZADO', label: 'No autorizados' },
+                        { id: 'ACCESO_NO_AUTORIZADO', label: 'Intrusos' },
+                        { id: 'PUERTA_PRINCIPAL', label: 'Puerta principal' },
                         { id: 'ACCESO_RFID', label: 'RFID' },
                         { id: 'COCHERA', label: 'Cochera' },
                         { id: 'ILUMINACION', label: 'Luces' },
