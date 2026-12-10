@@ -1,9 +1,20 @@
 #include "esp_camera.h"
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 #include "esp_http_server.h"
 
 const char* ssid = "LAB11IOT";
 const char* password = "12345678";
+
+// URL en Vercel para transmitir video en vivo a cualquier celular/PC con internet (4G/5G/otro WiFi)
+const char* CLOUD_CAM_URL = "https://proyecto-io-t-xi.vercel.app/api/iot/cam-frame";
+#define CLOUD_FRAME_MS 450
+
+WiFiClientSecure cloudCamClient;
+HTTPClient cloudCamHttp;
+bool cloudCamReady = false;
+unsigned long lastCloudFrameAt = 0;
 
 // Pinout AI Thinker ESP32-CAM
 #define PWDN_GPIO_NUM     32
@@ -262,12 +273,12 @@ void setup() {
   config.pixel_format = PIXFORMAT_JPEG;
 
   if (psramFound()) {
-    config.frame_size = FRAMESIZE_VGA; // 640x480 fluido
-    config.jpeg_quality = 12;
+    config.frame_size = FRAMESIZE_CIF; // 400x296 nitido y ultra rapido para subir a la nube
+    config.jpeg_quality = 15;
     config.fb_count = 2;
   } else {
     config.frame_size = FRAMESIZE_QVGA; // 320x240 si no hay PSRAM
-    config.jpeg_quality = 15;
+    config.jpeg_quality = 16;
     config.fb_count = 1;
   }
 
@@ -288,11 +299,46 @@ void setup() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.println("\nESP32-CAM conectada. IP: " + WiFi.localIP().toString());
     startCameraServer();
+    cloudCamClient.setInsecure();
+    cloudCamHttp.setReuse(true);
+    cloudCamHttp.setConnectTimeout(1500);
+    cloudCamHttp.setTimeout(2500);
+    cloudCamReady = true;
   } else {
     Serial.println("\nNo se pudo conectar a WiFi.");
   }
 }
 
+void pushFrameToCloud() {
+  if (!cloudCamReady || WiFi.status() != WL_CONNECTED) return;
+  unsigned long now = millis();
+  if (now - lastCloudFrameAt < CLOUD_FRAME_MS) return;
+  lastCloudFrameAt = now;
+
+  camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb) return;
+
+  if (cloudCamHttp.begin(cloudCamClient, CLOUD_CAM_URL)) {
+    cloudCamHttp.addHeader("Content-Type", "image/jpeg");
+    int code = cloudCamHttp.POST(fb->buf, fb->len);
+    if (code == 200) {
+      String reply = cloudCamHttp.getString();
+      reply.trim();
+      if (reply == "flash:1") {
+        flashState = true;
+        digitalWrite(FLASH_LED_PIN, HIGH);
+      } else if (reply == "flash:0") {
+        flashState = false;
+        digitalWrite(FLASH_LED_PIN, LOW);
+      }
+    } else if (code < 0) {
+      cloudCamHttp.end();
+    }
+  }
+  esp_camera_fb_return(fb);
+}
+
 void loop() {
-  delay(1000);
+  pushFrameToCloud();
+  delay(20);
 }

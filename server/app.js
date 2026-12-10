@@ -991,7 +991,7 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         ]),
         pool.execute(
           'INSERT INTO comandos_pendientes (device_id, accion, payload_json) VALUES (?, ?, ?)',
-          ['esp32_cam', action, JSON.stringify(params)],
+          ['esp32_cam', action, JSON.stringify({ state: current.flash })],
         ),
       ])
     }
@@ -1129,6 +1129,7 @@ app.get('/api/iot/commands', async (req, res) => {
         if (r.accion === 'all_leds') return `all_leds:${p.state ? 1 : 0}`
         if (r.accion === 'cochera') return `cochera:${p.open ? 1 : 0}`
         if (r.accion === 'floor') return `floor:${p.piso}:${p.state ? 1 : 0}`
+        if (r.accion === 'toggle_flash' && p.state !== undefined) return `flash:${p.state ? 1 : 0}`
         return r.accion
       })
       res.setHeader('Content-Type', 'text/plain; charset=utf-8')
@@ -1145,6 +1146,92 @@ app.get('/api/iot/commands', async (req, res) => {
   } catch (err) {
     console.error('Error en /api/iot/commands:', err)
     res.status(500).json({ message: 'Error leyendo comandos pendientes.' })
+  }
+})
+
+/* ==================== STREAMING GLOBAL ESP32-CAM (CUALQUIER INTERNET) ==================== */
+
+let camTableReady = false
+async function ensureCamTable() {
+  if (camTableReady) return
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS camara_frames (
+      id INT PRIMARY KEY,
+      frame_b64 MEDIUMTEXT NOT NULL,
+      actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )
+  `)
+  camTableReady = true
+}
+
+// ESP32-CAM sube cada frame JPEG directo a la nube y recibe comando de Flash en la misma respuesta
+app.post(
+  '/api/iot/cam-frame',
+  express.raw({ type: ['image/jpeg', 'application/octet-stream'], limit: '1mb' }),
+  async (req, res) => {
+    try {
+      const buf = req.body
+      if (!Buffer.isBuffer(buf) || buf.length < 100) {
+        return res.status(400).send('Frame invalido')
+      }
+      await ensureCamTable()
+      const b64 = buf.toString('base64')
+
+      const [, [cmdRows]] = await Promise.all([
+        pool.execute(
+          `INSERT INTO camara_frames (id, frame_b64) VALUES (1, ?)
+           ON DUPLICATE KEY UPDATE frame_b64 = VALUES(frame_b64)`,
+          [b64],
+        ),
+        pool.execute(
+          `SELECT id, accion, payload_json
+           FROM comandos_pendientes
+           WHERE device_id = 'esp32_cam' AND ejecutado = 0
+           ORDER BY id ASC
+           LIMIT 5`,
+        ),
+      ])
+
+      let replyCmd = 'ok'
+      if (cmdRows.length > 0) {
+        const ids = cmdRows.map((r) => r.id)
+        await pool.query(
+          `UPDATE comandos_pendientes SET ejecutado = 1 WHERE id IN (${ids.map(() => '?').join(',')})`,
+          ids,
+        )
+        const last = cmdRows[cmdRows.length - 1]
+        const p = JSON.parse(last.payload_json || '{}')
+        if (last.accion === 'toggle_flash' && p.state !== undefined) {
+          replyCmd = `flash:${p.state ? 1 : 0}`
+        }
+      }
+
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+      return res.send(replyCmd)
+    } catch (err) {
+      console.error('Error en POST /api/iot/cam-frame:', err)
+      return res.status(500).send('error')
+    }
+  },
+)
+
+// Cualquier usuario (Admin o Residente desde 4G/5G/WiFi) visualiza el último frame en vivo por HTTPS
+app.get('/api/iot/cam-frame', async (_req, res) => {
+  try {
+    await ensureCamTable()
+    const [rows] = await pool.query(
+      'SELECT frame_b64, actualizado_en FROM camara_frames WHERE id = 1 LIMIT 1',
+    )
+    if (rows.length === 0 || !rows[0].frame_b64) {
+      return res.status(404).json({ message: 'Sin señal de cámara en la nube todavía.' })
+    }
+    const imgBuf = Buffer.from(rows[0].frame_b64, 'base64')
+    res.setHeader('Content-Type', 'image/jpeg')
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
+    return res.send(imgBuf)
+  } catch (err) {
+    console.error('Error en GET /api/iot/cam-frame:', err)
+    return res.status(500).json({ message: 'Error leyendo imagen de cámara.' })
   }
 })
 

@@ -108,7 +108,9 @@ export default function Dashboard({ user, onLogout }) {
   const [editingUser, setEditingUser] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [eventFilter, setEventFilter] = useState('TODOS')
-  const [camPreviewOpen, setCamPreviewOpen] = useState(false)
+  const [camMode, setCamMode] = useState('cloud') // 'cloud' (cualquier internet) | 'local' (LAN)
+  const [camCloudSrc, setCamCloudSrc] = useState('')
+  const [camPreviewOpen, setCamPreviewOpen] = useState(true)
   const [camError, setCamError] = useState(false)
   const [camReloadKey, setCamReloadKey] = useState(0)
   const [configOpen, setConfigOpen] = useState(false)
@@ -149,6 +151,38 @@ export default function Dashboard({ user, onLogout }) {
     const timer = setInterval(fetchState, 1500)
     return () => clearInterval(timer)
   }, [fetchState])
+
+  // Streaming global HTTPS sin parpadeo: precarga cada frame JPEG desde la nube mientras la pestaña Cámara está abierta
+  useEffect(() => {
+    if (activeTab !== 'camara' || camMode !== 'cloud') return undefined
+    let active = true
+    let timerId = null
+
+    const loadNextFrame = () => {
+      if (!active) return
+      const nextUrl = `/api/iot/cam-frame?t=${Date.now()}`
+      const preloader = new Image()
+      preloader.onload = () => {
+        if (!active) return
+        setCamCloudSrc(nextUrl)
+        setCamError(false)
+        setCamPreviewOpen(true)
+        timerId = setTimeout(loadNextFrame, 550)
+      }
+      preloader.onerror = () => {
+        if (!active) return
+        setCamError(true)
+        timerId = setTimeout(loadNextFrame, 1800)
+      }
+      preloader.src = nextUrl
+    }
+
+    loadNextFrame()
+    return () => {
+      active = false
+      if (timerId) clearTimeout(timerId)
+    }
+  }, [activeTab, camMode, camReloadKey])
 
   const fetchUsers = useCallback(async () => {
     if (!isAdmin) return
@@ -1460,6 +1494,31 @@ export default function Dashboard({ user, onLogout }) {
                     <div className="access-btn-group">
                       <button
                         type="button"
+                        className={`btn ${camMode === 'cloud' ? 'btn-gold' : 'btn-outline'}`}
+                        onClick={() => {
+                          setCamMode('cloud')
+                          setCamError(false)
+                          setCamPreviewOpen(true)
+                          setCamReloadKey((k) => k + 1)
+                        }}
+                      >
+                        <Cloud size={14} />
+                        <span>Nube (Global)</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn ${camMode === 'local' ? 'btn-gold' : 'btn-outline'}`}
+                        onClick={() => {
+                          setCamMode('local')
+                          setCamError(false)
+                          setCamPreviewOpen(true)
+                          setCamReloadKey((k) => k + 1)
+                        }}
+                      >
+                        <span>Local (Wi-Fi)</span>
+                      </button>
+                      <button
+                        type="button"
                         className={`btn ${espCam.flash ? 'btn-gold' : 'btn-outline'}`}
                         onClick={() =>
                           sendControl(
@@ -1485,23 +1544,51 @@ export default function Dashboard({ user, onLogout }) {
                         <RefreshCw size={14} />
                         <span>Recargar</span>
                       </button>
-                      <a
-                        href={camBaseUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-outline"
-                      >
-                        <ArrowUpRight size={14} />
-                        <span>Abrir cámara</span>
-                      </a>
+                      {camMode === 'local' && (
+                        <a
+                          href={camBaseUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-outline"
+                        >
+                          <ArrowUpRight size={14} />
+                          <span>Abrir cámara</span>
+                        </a>
+                      )}
                     </div>
                   </div>
 
                   <div className="cam-viewport-dark">
-                    <span className="cam-corner-tag tl">MJPEG</span>
+                    <span className="cam-corner-tag tl">
+                      {camMode === 'cloud' ? 'EN VIVO · NUBE HTTPS' : 'MJPEG · LOCAL'}
+                    </span>
                     <span className="cam-corner-tag tr">ESP32-CAM</span>
 
-                    {camPreviewOpen && !camError ? (
+                    {camMode === 'cloud' ? (
+                      camCloudSrc && !camError ? (
+                        <img src={camCloudSrc} alt="Transmisión en vivo ESP32-CAM (Nube)" />
+                      ) : (
+                        <div className="cam-empty-state">
+                          <span className="kpi-icon-badge" style={{ background: 'rgba(223,192,114,0.14)', color: '#dfc072', width: 42, height: 42 }}>
+                            <CameraOff size={20} />
+                          </span>
+                          <h3>Esperando señal de la ESP32-CAM</h3>
+                          <p>
+                            Asegúrate de que la ESP32-CAM tenga el firmware actualizado y Wi-Fi con internet. Se conectará automáticamente.
+                          </p>
+                          <button
+                            type="button"
+                            className="btn btn-gold"
+                            onClick={() => {
+                              setCamError(false)
+                              setCamReloadKey((k) => k + 1)
+                            }}
+                          >
+                            Reintentar ahora
+                          </button>
+                        </div>
+                      )
+                    ) : camPreviewOpen && !camError ? (
                       <img
                         src={camStreamUrl}
                         alt="Transmisión en vivo ESP32-CAM"
@@ -1512,18 +1599,18 @@ export default function Dashboard({ user, onLogout }) {
                         <span className="kpi-icon-badge" style={{ background: 'rgba(223,192,114,0.14)', color: '#dfc072', width: 42, height: 42 }}>
                           <CameraOff size={20} />
                         </span>
-                        <h3>Sin imagen en el visor</h3>
-                        <p>Puedes recargar o abrir la cámara directamente.</p>
+                        <h3>Sin imagen en modo local</h3>
+                        <p>El modo Local requiere estar en el mismo Wi-Fi. Prueba el modo Nube (Global) para ver desde cualquier internet.</p>
                         <button
                           type="button"
                           className="btn btn-gold"
                           onClick={() => {
+                            setCamMode('cloud')
                             setCamError(false)
-                            setCamPreviewOpen(true)
                             setCamReloadKey((k) => k + 1)
                           }}
                         >
-                          Conectar visor
+                          Cambiar a Nube (Global)
                         </button>
                       </div>
                     )}
@@ -1533,7 +1620,11 @@ export default function Dashboard({ user, onLogout }) {
                   </div>
 
                   <div className="cam-footer-bar">
-                    <span>Fuente MJPEG: {camStreamDisplay}</span>
+                    <span>
+                      {camMode === 'cloud'
+                        ? 'Transmisión global segura (HTTPS · accesible desde cualquier internet y dispositivo)'
+                        : `Fuente local MJPEG: ${camStreamDisplay}`}
+                    </span>
                     <span className={`status-pill ${espCam.flash ? 'gold' : 'safe'}`}>
                       <Flashlight size={13} />
                       <span>{espCam.flash ? 'Flash encendido' : 'Flash apagado'}</span>
