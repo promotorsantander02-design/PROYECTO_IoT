@@ -34,8 +34,8 @@ import './dashboard.css'
 
 const ESP2_PIN_MAP = [
   { idx: 0, piso: 2, depto: 1, room: 'Sala', gpio: 32 },
-  { idx: 1, piso: 2, depto: 1, room: 'Cocina', gpio: 33 },
-  { idx: 2, piso: 2, depto: 1, room: 'Dormitorio', gpio: 25 },
+  { idx: 1, piso: 2, depto: 1, room: 'Dormitorio', gpio: 33 },
+  { idx: 2, piso: 2, depto: 1, room: 'Cocina', gpio: 25 },
   { idx: 3, piso: 2, depto: 1, room: 'Baño', gpio: 26 },
   { idx: 4, piso: 3, depto: 2, room: 'Sala', gpio: 27 },
   { idx: 5, piso: 3, depto: 2, room: 'Cocina', gpio: 14 },

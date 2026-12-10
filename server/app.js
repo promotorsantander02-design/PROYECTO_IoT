@@ -887,12 +887,16 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
 
       if (action === 'toggle_led') {
         const idx = Number(params.idx)
-        const roomNames = ['Sala', 'Cocina', 'Dormitorio', 'Baño']
+        const roomNamesByIdx = [
+          'Sala', 'Dormitorio', 'Cocina', 'Baño', // Depto. 1 (Piso 2)
+          'Sala', 'Cocina', 'Dormitorio', 'Baño', // Depto. 2 (Piso 3)
+          'Sala', 'Cocina', 'Dormitorio', 'Baño', // Depto. 3 (Piso 4)
+        ]
         if (idx >= 0 && idx < 12) {
           current.leds[idx] = !current.leds[idx]
           const piso = Math.floor(idx / 4) + 2
           const depto = piso - 1
-          const room = roomNames[idx % 4]
+          const room = roomNamesByIdx[idx]
           if (ip) {
             hardwareSync = await forwardToEsp(
               `http://${ip}/led?idx=${idx}&state=${current.leds[idx] ? 1 : 0}`,
