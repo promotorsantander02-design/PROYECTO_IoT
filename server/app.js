@@ -793,7 +793,7 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
 
       if (action === 'toggle_led') {
         const led = params.led === 'l2' ? 'l2' : 'l1'
-        const roomName = led === 'l1' ? 'Entrada Principal' : 'Cochera'
+        const roomName = led === 'l1' ? 'Cochera' : 'Entrada principal'
         current[led] = !current[led]
         if (ip) hardwareSync = await forwardToEsp(`http://${ip}/toggle?led=${led}`)
         await logEvent({

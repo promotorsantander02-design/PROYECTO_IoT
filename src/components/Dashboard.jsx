@@ -48,8 +48,8 @@ const ESP2_PIN_MAP = [
 ]
 
 const PISO1_ROOMS = [
-  { key: 'l1', room: 'Entrada principal' },
-  { key: 'l2', room: 'Cochera' },
+  { key: 'l1', room: 'Cochera' },
+  { key: 'l2', room: 'Entrada principal' },
 ]
 
 const ADMIN_TABS = [
