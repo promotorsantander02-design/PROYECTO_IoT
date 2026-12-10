@@ -822,8 +822,8 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         await logEvent({
           tipo: 'COCHERA',
           origen: 'Cochera',
-          descripcion: `Puerta de Cochera ${open ? 'ABIERTA' : 'CERRADA'} desde el panel`,
-          severidad: open ? 'success' : 'info',
+          descripcion: `Puerta de Cochera ${open ? 'CERRADA' : 'ABIERTA'} desde el panel`,
+          severidad: open ? 'info' : 'success',
           usuario: actor,
         })
       } else if (action === 'beep') {

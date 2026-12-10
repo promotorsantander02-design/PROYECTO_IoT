@@ -420,6 +420,8 @@ export default function Dashboard({ user, onLogout }) {
   const totalLightsOff = totalLightsCount - totalLightsOn
   const lightsPercent = totalLightsCount > 0 ? Math.round((totalLightsOn / totalLightsCount) * 100) : 0
   const isAlarm = Boolean(esp1.alarma || !esp1.magnet)
+  // El servomotor físico está montado invertido: 0° (false) = Abierta, 110° (true) = Cerrada
+  const isGarageOpen = !esp1.cochera
 
   const filteredEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -593,10 +595,10 @@ export default function Dashboard({ user, onLogout }) {
                     <div className="kpi-card-top">
                       <span className="kpi-label">Cochera</span>
                       <span className="kpi-icon-badge sage">
-                        {esp1.cochera ? <DoorOpen size={15} /> : <DoorClosed size={15} />}
+                        {isGarageOpen ? <DoorOpen size={15} /> : <DoorClosed size={15} />}
                       </span>
                     </div>
-                    <div className="kpi-value">{esp1.cochera ? 'Abierta' : 'Cerrada'}</div>
+                    <div className="kpi-value">{isGarageOpen ? 'Abierta' : 'Cerrada'}</div>
                     <div className="kpi-sub">
                       Sensor magnético G27 {esp1.magnet ? 'cerrado' : 'abierto'}
                     </div>
@@ -709,23 +711,23 @@ export default function Dashboard({ user, onLogout }) {
                       <div className="access-row-info">
                         <strong>Cochera</strong>
                         <span>
-                          {esp1.cochera ? 'Abierta (110°)' : 'Cerrada (0°)'} · GPIO 25
+                          {isGarageOpen ? 'Abierta (0°)' : 'Cerrada (110°)'} · GPIO 25
                         </span>
                       </div>
                       <div className="access-btn-group">
                         <button
                           type="button"
                           className="btn btn-gold"
-                          onClick={() => sendControl('esp32_1', 'cochera', { open: true }, 'Cochera abierta')}
+                          onClick={() => sendControl('esp32_1', 'cochera', { open: true }, 'Cochera cerrada')}
                         >
-                          Abrir
+                          Cerrar
                         </button>
                         <button
                           type="button"
                           className="btn btn-outline"
-                          onClick={() => sendControl('esp32_1', 'cochera', { open: false }, 'Cochera cerrada')}
+                          onClick={() => sendControl('esp32_1', 'cochera', { open: false }, 'Cochera abierta')}
                         >
-                          Cerrar
+                          Abrir
                         </button>
                       </div>
                     </div>
@@ -1235,7 +1237,7 @@ export default function Dashboard({ user, onLogout }) {
 
                     <div className="garage-visual-box">
                       <div className="garage-shutter-frame" aria-hidden="true">
-                        <div className={`shutter-slats ${esp1.cochera ? 'open' : ''}`}>
+                        <div className={`shutter-slats ${isGarageOpen ? 'open' : ''}`}>
                           <span className="shutter-slat" />
                           <span className="shutter-slat" />
                           <span className="shutter-slat" />
@@ -1248,7 +1250,7 @@ export default function Dashboard({ user, onLogout }) {
                           POSICIÓN DE LA COCHERA
                         </div>
                         <div className="card-serif-title" style={{ fontSize: '1.65rem', color: '#ffffff', marginTop: '2px' }}>
-                          {esp1.cochera ? 'Abierta (110°)' : 'Cerrada (0°)'}
+                          {isGarageOpen ? 'Abierta (0°)' : 'Cerrada (110°)'}
                         </div>
                         <span style={{ fontSize: '0.74rem', color: '#8f8c83' }}>
                           Motor GPIO 25 · Sensor G27
@@ -1260,18 +1262,18 @@ export default function Dashboard({ user, onLogout }) {
                       <button
                         type="button"
                         className="btn btn-gold"
-                        onClick={() => sendControl('esp32_1', 'cochera', { open: true }, 'Cochera abierta')}
+                        onClick={() => sendControl('esp32_1', 'cochera', { open: true }, 'Cochera cerrada')}
                       >
-                        <DoorOpen size={15} />
-                        <span>Abrir cochera</span>
+                        <DoorClosed size={15} />
+                        <span>Cerrar cochera</span>
                       </button>
                       <button
                         type="button"
                         className="btn btn-outline"
-                        onClick={() => sendControl('esp32_1', 'cochera', { open: false }, 'Cochera cerrada')}
+                        onClick={() => sendControl('esp32_1', 'cochera', { open: false }, 'Cochera abierta')}
                       >
-                        <DoorClosed size={15} />
-                        <span>Cerrar cochera</span>
+                        <DoorOpen size={15} />
+                        <span>Abrir cochera</span>
                       </button>
                     </div>
 
