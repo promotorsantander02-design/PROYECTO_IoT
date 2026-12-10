@@ -1,12 +1,19 @@
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 #include <WebServer.h>
 
 const char* ssid = "LAB11IOT";
 const char* password = "12345678";
 
-// Piso 2: 32, 33, 25, 26
-// Piso 3: 27, 14, 13, 16
-// Piso 4: 17, 18, 19, 23
+// URL de tu backend en Vercel para recibir comandos desde cualquier internet (4G/5G/otro WiFi)
+const char* CLOUD_COMMANDS_URL = "https://proyecto-io-t-xi.vercel.app/api/iot/commands?device=esp32_2&format=plain";
+#define CLOUD_POLL_MS 2200
+unsigned long lastCloudPollAt = 0;
+
+// Piso 2 (Depto. 1): 32, 33, 25, 26
+// Piso 3 (Depto. 2): 27, 14, 13, 16
+// Piso 4 (Depto. 3): 17, 18, 19, 23
 const int NUM_LEDS = 12;
 const int LED_PINS[NUM_LEDS] = {
   32, 33, 25, 26, // Piso 2 (indices 0..3)
@@ -97,6 +104,62 @@ void handleAll() {
   server.send(200, "application/json", buildStatusJson());
 }
 
+void executeCloudCommandLine(String cmd) {
+  cmd.trim();
+  if (cmd.length() == 0) return;
+  Serial.println("Comando nube ESP32 #2: " + cmd);
+
+  if (cmd.startsWith("set_led:")) {
+    int sep = cmd.indexOf(':', 8);
+    if (sep > 0) {
+      int idx = cmd.substring(8, sep).toInt();
+      bool st = cmd.substring(sep + 1) == "1";
+      setSingleLed(idx, st);
+    }
+  } else if (cmd.startsWith("toggle_led:")) {
+    int idx = cmd.substring(11).toInt();
+    if (idx >= 0 && idx < NUM_LEDS) {
+      setSingleLed(idx, !ledStates[idx]);
+    }
+  } else if (cmd.startsWith("floor:")) {
+    int sep = cmd.indexOf(':', 6);
+    if (sep > 0) {
+      int piso = cmd.substring(6, sep).toInt();
+      bool st = cmd.substring(sep + 1) == "1";
+      setFloorLeds(piso, st);
+    }
+  } else if (cmd == "all_leds:1" || cmd == "all_leds:0") {
+    setAllLeds(cmd.endsWith(":1"));
+  }
+}
+
+void pollCloudCommands() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  unsigned long now = millis();
+  if (now - lastCloudPollAt < CLOUD_POLL_MS) return;
+  lastCloudPollAt = now;
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setConnectTimeout(1200);
+  http.setTimeout(1500);
+
+  if (!http.begin(client, CLOUD_COMMANDS_URL)) return;
+  int code = http.GET();
+  if (code == 200) {
+    String body = http.getString();
+    int start = 0;
+    while (start < (int)body.length()) {
+      int nl = body.indexOf('\n', start);
+      if (nl < 0) nl = body.length();
+      executeCloudCommandLine(body.substring(start, nl));
+      start = nl + 1;
+    }
+  }
+  http.end();
+}
+
 void setup() {
   Serial.begin(115200);
   delay(300);
@@ -132,11 +195,12 @@ void setup() {
       sendCorsHeaders();
       server.send(404, "text/plain", "No encontrado");
     }
-  }); 
+  });
 
   server.begin();
 }
 
 void loop() {
   server.handleClient();
+  pollCloudCommands();
 }

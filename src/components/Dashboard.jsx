@@ -332,7 +332,8 @@ export default function Dashboard({ user, onLogout }) {
           url = `http://${ip}/all?state=${params.state ? 1 : 0}`
         }
       } else if (device === 'esp32_cam') {
-        if (action === 'toggle_flash') url = `http://${ip}/flash`
+        const camBase = /^https?:\/\//i.test(ip) ? ip.replace(/\/$/, '') : `http://${ip}`
+        if (action === 'toggle_flash') url = `${camBase}/flash`
       }
 
       if (url) {
@@ -410,8 +411,13 @@ export default function Dashboard({ user, onLogout }) {
     ? devices.esp32_2.estado.leds
     : new Array(12).fill(false)
   const espCam = devices.esp32_cam?.estado || { flash: false, stream_port: 81 }
-  const camIp = devices.esp32_cam?.ip_local || '10.221.37.2'
-  const camStreamUrl = `http://${camIp}:81/stream?t=${camReloadKey}`
+  const camIp = (devices.esp32_cam?.ip_local || '10.221.37.2').trim()
+  const isCamFullUrl = /^https?:\/\//i.test(camIp)
+  const camBaseUrl = isCamFullUrl ? camIp.replace(/\/$/, '') : `http://${camIp}`
+  const camStreamUrl = isCamFullUrl
+    ? `${camBaseUrl}/stream?t=${camReloadKey}`
+    : `http://${camIp}:81/stream?t=${camReloadKey}`
+  const camStreamDisplay = isCamFullUrl ? `${camBaseUrl}/stream` : `http://${camIp}:81/stream`
 
   const piso1On = (esp1.l1 ? 1 : 0) + (esp1.l2 ? 1 : 0)
   const allowedEsp2Items = ESP2_PIN_MAP.filter((p) => allowedFloorsAsc.includes(p.piso))
@@ -1413,7 +1419,7 @@ export default function Dashboard({ user, onLogout }) {
                         <span>Recargar</span>
                       </button>
                       <a
-                        href={`http://${camIp}`}
+                        href={camBaseUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="btn btn-outline"
@@ -1460,7 +1466,7 @@ export default function Dashboard({ user, onLogout }) {
                   </div>
 
                   <div className="cam-footer-bar">
-                    <span>Fuente MJPEG: http://{camIp}:81/stream</span>
+                    <span>Fuente MJPEG: {camStreamDisplay}</span>
                     <span className={`status-pill ${espCam.flash ? 'gold' : 'safe'}`}>
                       <Flashlight size={13} />
                       <span>{espCam.flash ? 'Flash encendido' : 'Flash apagado'}</span>
@@ -1883,13 +1889,13 @@ export default function Dashboard({ user, onLogout }) {
                 />
               </div>
               <div className="modal-field">
-                <label htmlFor="ipcam">ESP32-CAM (Cámara de Acceso)</label>
+                <label htmlFor="ipcam">ESP32-CAM (IP local o URL de túnel HTTPS)</label>
                 <input
                   id="ipcam"
                   name="esp_cam_addr"
                   autoComplete="off"
                   spellCheck={false}
-                  placeholder="Ej. 10.221.37.2"
+                  placeholder="Ej. 10.221.37.2 o https://tu-tunel.trycloudflare.com"
                   value={ipForm.esp32_cam_ip}
                   onChange={(e) => setIpForm({ ...ipForm, esp32_cam_ip: e.target.value })}
                 />
@@ -1916,6 +1922,30 @@ export default function Dashboard({ user, onLogout }) {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* ==================== NAVEGACIÓN INFERIOR MÓVIL ==================== */}
+      <nav className="mobile-bottom-nav" aria-label="Navegación móvil">
+        {tabsList.map((tab) => {
+          const Icon = tab.icon
+          const isActive = activeTab === tab.id
+          return (
+            <button
+              key={`mob-${tab.id}`}
+              type="button"
+              className={`mobile-nav-btn ${isActive ? 'active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              <span className="mobile-nav-icon-wrap">
+                <Icon size={19} strokeWidth={isActive ? 2.2 : 1.8} />
+                {isAdmin && tab.id === 'seguridad' && stats.total_alertas > 0 && (
+                  <span className="mobile-nav-badge">{stats.total_alertas}</span>
+                )}
+              </span>
+              <span className="mobile-nav-label">{tab.label}</span>
+            </button>
+          )
+        })}
+      </nav>
 
       <AnimatePresence>
         {toast && (

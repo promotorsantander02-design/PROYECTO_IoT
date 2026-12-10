@@ -874,9 +874,13 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         'UPDATE dispositivos_estado SET estado_json = ? WHERE device_id = ?',
         [JSON.stringify(current), 'esp32_1'],
       )
+      const queuePayload =
+        action === 'toggle_led'
+          ? { led: params.led === 'l2' ? 'l2' : 'l1', state: current[params.led === 'l2' ? 'l2' : 'l1'] }
+          : params
       await pool.execute(
         'INSERT INTO comandos_pendientes (device_id, accion, payload_json) VALUES (?, ?, ?)',
-        ['esp32_1', action, JSON.stringify(params)],
+        ['esp32_1', action, JSON.stringify(queuePayload)],
       )
     } else if (device === 'esp32_2') {
       const current = devices.esp32_2?.estado || { leds: new Array(12).fill(false) }
@@ -947,9 +951,13 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         'UPDATE dispositivos_estado SET estado_json = ? WHERE device_id = ?',
         [JSON.stringify(current), 'esp32_2'],
       )
+      const queuePayload2 =
+        action === 'toggle_led'
+          ? { idx: Number(params.idx), state: Boolean(current.leds[Number(params.idx)]) }
+          : params
       await pool.execute(
         'INSERT INTO comandos_pendientes (device_id, accion, payload_json) VALUES (?, ?, ?)',
-        ['esp32_2', action, JSON.stringify(params)],
+        ['esp32_2', action, JSON.stringify(queuePayload2)],
       )
     } else if (device === 'esp32_cam') {
       const current = devices.esp32_cam?.estado || { flash: false, stream_port: 81 }
@@ -1072,10 +1080,11 @@ app.post('/api/iot/telemetry', async (req, res) => {
   }
 })
 
-// Los ESP32 pueden consultar comandos pendientes cuando están desplegados en internet
+// Los ESP32 consultan comandos pendientes desde cualquier red con internet (JSON o texto plano ligero)
 app.get('/api/iot/commands', async (req, res) => {
   try {
     const device = String(req.query.device || '')
+    const format = String(req.query.format || 'json')
     if (!device) return res.status(400).json({ message: 'Falta parámetro device.' })
 
     const [rows] = await pool.execute(
@@ -1093,6 +1102,24 @@ app.get('/api/iot/commands', async (req, res) => {
         `UPDATE comandos_pendientes SET ejecutado = 1 WHERE id IN (${ids.map(() => '?').join(',')})`,
         ids,
       )
+    }
+
+    if (format === 'plain') {
+      const lines = rows.map((r) => {
+        const p = JSON.parse(r.payload_json || '{}')
+        if (r.accion === 'toggle_led' && p.led) {
+          return p.state !== undefined ? `set_led:${p.led}:${p.state ? 1 : 0}` : `toggle_led:${p.led}`
+        }
+        if (r.accion === 'toggle_led' && p.idx !== undefined) {
+          return p.state !== undefined ? `set_led:${p.idx}:${p.state ? 1 : 0}` : `toggle_led:${p.idx}`
+        }
+        if (r.accion === 'all_leds') return `all_leds:${p.state ? 1 : 0}`
+        if (r.accion === 'cochera') return `cochera:${p.open ? 1 : 0}`
+        if (r.accion === 'floor') return `floor:${p.piso}:${p.state ? 1 : 0}`
+        return r.accion
+      })
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+      return res.send(lines.join('\n'))
     }
 
     res.json({

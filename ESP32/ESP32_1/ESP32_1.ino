@@ -11,8 +11,11 @@
 const char* ssid = "LAB11IOT";
 const char* password = "12345678";
 
-// URL de tu backend desplegado en Vercel (registra eventos RFID e intrusos en TiDB Cloud)
+// URLs de tu backend desplegado en Vercel (control remoto desde cualquier internet + TiDB Cloud)
 const char* CLOUD_TELEMETRY_URL = "https://proyecto-io-t-xi.vercel.app/api/iot/telemetry";
+const char* CLOUD_COMMANDS_URL  = "https://proyecto-io-t-xi.vercel.app/api/iot/commands?device=esp32_1&format=plain";
+#define CLOUD_POLL_MS 2200
+unsigned long lastCloudPollAt = 0;
 
 // IPs locales de respaldo (modo dashboard local embebido)
 const char* ESP32_2_IP = "10.171.215.239";
@@ -530,6 +533,72 @@ void setup() {
   server.begin();
 }
 
+void executeCloudCommandLine(String cmd) {
+  cmd.trim();
+  if (cmd.length() == 0) return;
+  Serial.println("Comando nube recibido: " + cmd);
+
+  if (cmd == "set_led:l1:1") {
+    setLed1(true);
+  } else if (cmd == "set_led:l1:0") {
+    setLed1(false);
+  } else if (cmd == "set_led:l2:1") {
+    setLed2(true);
+  } else if (cmd == "set_led:l2:0") {
+    setLed2(false);
+  } else if (cmd == "toggle_led:l1") {
+    setLed1(!led1State);
+  } else if (cmd == "toggle_led:l2") {
+    setLed2(!led2State);
+  } else if (cmd == "all_leds:1" || cmd == "all_leds:0") {
+    bool st = cmd.endsWith(":1");
+    led1State = st;
+    led2State = st;
+    digitalWrite(LED1_PIN, st ? HIGH : LOW);
+    digitalWrite(LED2_PIN, st ? HIGH : LOW);
+    updateDisplay();
+  } else if (cmd == "cochera:1") {
+    setCochera(true, 0, false);
+  } else if (cmd == "cochera:0") {
+    setCochera(false, 0, false);
+  } else if (cmd == "beep") {
+    beep(140);
+  } else if (cmd == "clear_alarm") {
+    alarmActive = false;
+    unauthorizedReported = false;
+    setBuzzerDirect(false);
+    buzzerNextToggleAt = 0;
+    updateDisplay();
+  }
+}
+
+void pollCloudCommands() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  unsigned long now = millis();
+  if (now - lastCloudPollAt < CLOUD_POLL_MS) return;
+  lastCloudPollAt = now;
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setConnectTimeout(1200);
+  http.setTimeout(1500);
+
+  if (!http.begin(client, CLOUD_COMMANDS_URL)) return;
+  int code = http.GET();
+  if (code == 200) {
+    String body = http.getString();
+    int start = 0;
+    while (start < (int)body.length()) {
+      int nl = body.indexOf('\n', start);
+      if (nl < 0) nl = body.length();
+      executeCloudCommandLine(body.substring(start, nl));
+      start = nl + 1;
+    }
+  }
+  http.end();
+}
+
 void loop() {
   server.handleClient();
   handleSerialCommand();
@@ -537,4 +606,5 @@ void loop() {
   updateCocheraTimer();
   updateMagnetAndAlarm();
   updateLcdTimer();
+  pollCloudCommands();
 }
