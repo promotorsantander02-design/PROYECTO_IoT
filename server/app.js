@@ -889,7 +889,7 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         const idx = Number(params.idx)
         const roomNamesByIdx = [
           'Sala', 'Dormitorio', 'Cocina', 'Baño', // Depto. 1 (Piso 2)
-          'Sala', 'Cocina', 'Dormitorio', 'Baño', // Depto. 2 (Piso 3)
+          'Dormitorio', 'Sala', 'Cocina', 'Baño', // Depto. 2 (Piso 3)
           'Sala', 'Cocina', 'Dormitorio', 'Baño', // Depto. 3 (Piso 4)
         ]
         if (idx >= 0 && idx < 12) {
