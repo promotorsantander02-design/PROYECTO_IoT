@@ -41,10 +41,10 @@ const ESP2_PIN_MAP = [
   { idx: 5, piso: 3, depto: 2, room: 'Sala', gpio: 14 },
   { idx: 6, piso: 3, depto: 2, room: 'Cocina', gpio: 13 },
   { idx: 7, piso: 3, depto: 2, room: 'Baño', gpio: 16 },
-  { idx: 8, piso: 4, depto: 3, room: 'Sala', gpio: 17 },
-  { idx: 9, piso: 4, depto: 3, room: 'Cocina', gpio: 18 },
-  { idx: 10, piso: 4, depto: 3, room: 'Dormitorio', gpio: 19 },
-  { idx: 11, piso: 4, depto: 3, room: 'Baño', gpio: 23 },
+  { idx: 8, piso: 4, depto: 3, room: 'Cocina', gpio: 17 },
+  { idx: 9, piso: 4, depto: 3, room: 'Sala', gpio: 18 },
+  { idx: 10, piso: 4, depto: 3, room: 'Baño', gpio: 19 },
+  { idx: 11, piso: 4, depto: 3, room: 'Dormitorio', gpio: 23 },
 ]
 
 const PISO1_ROOMS = [
