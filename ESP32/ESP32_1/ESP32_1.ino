@@ -14,8 +14,39 @@ const char* password = "12345678";
 // URLs de tu backend desplegado en Vercel (control remoto desde cualquier internet + TiDB Cloud)
 const char* CLOUD_TELEMETRY_URL = "https://proyecto-io-t-xi.vercel.app/api/iot/telemetry";
 const char* CLOUD_COMMANDS_URL  = "https://proyecto-io-t-xi.vercel.app/api/iot/commands?device=esp32_1&format=plain";
-#define CLOUD_POLL_MS 2200
-unsigned long lastCloudPollAt = 0;
+#define CLOUD_POLL_MS 250
+
+// Cola segura entre Núcleo 0 (red nube) y Núcleo 1 (servo, RFID, LEDs, web local)
+#define CLOUD_QUEUE_SIZE 16
+String cloudQueue[CLOUD_QUEUE_SIZE];
+volatile int cloudQueueHead = 0;
+volatile int cloudQueueTail = 0;
+portMUX_TYPE cloudQueueMux = portMUX_INITIALIZER_UNLOCKED;
+
+void enqueueCloudCommand(const String& line) {
+  String trimmed = line;
+  trimmed.trim();
+  if (trimmed.length() == 0) return;
+  portENTER_CRITICAL(&cloudQueueMux);
+  int nextTail = (cloudQueueTail + 1) % CLOUD_QUEUE_SIZE;
+  if (nextTail != cloudQueueHead) {
+    cloudQueue[cloudQueueTail] = trimmed;
+    cloudQueueTail = nextTail;
+  }
+  portEXIT_CRITICAL(&cloudQueueMux);
+}
+
+bool dequeueCloudCommand(String& out) {
+  bool ok = false;
+  portENTER_CRITICAL(&cloudQueueMux);
+  if (cloudQueueHead != cloudQueueTail) {
+    out = cloudQueue[cloudQueueHead];
+    cloudQueueHead = (cloudQueueHead + 1) % CLOUD_QUEUE_SIZE;
+    ok = true;
+  }
+  portEXIT_CRITICAL(&cloudQueueMux);
+  return ok;
+}
 
 // IPs locales de respaldo (modo dashboard local embebido)
 const char* ESP32_2_IP = "10.171.215.239";
@@ -473,6 +504,8 @@ void handleSerialCommand() {
   }
 }
 
+void cloudPollTask(void* pvParameters);
+
 void setup() {
   Serial.begin(115200);
   delay(300);
@@ -531,6 +564,17 @@ void setup() {
     }
   });
   server.begin();
+
+  // Tarea dedicada en Núcleo 0 con HTTPS Keep-Alive: 0ms de bloqueo en servo, RFID y web local
+  xTaskCreatePinnedToCore(
+    cloudPollTask,
+    "CloudPoll1",
+    8192,
+    NULL,
+    1,
+    NULL,
+    0
+  );
 }
 
 void executeCloudCommandLine(String cmd) {
@@ -572,39 +616,49 @@ void executeCloudCommandLine(String cmd) {
   }
 }
 
-void pollCloudCommands() {
-  if (WiFi.status() != WL_CONNECTED) return;
-  unsigned long now = millis();
-  if (now - lastCloudPollAt < CLOUD_POLL_MS) return;
-  lastCloudPollAt = now;
-
+void cloudPollTask(void* pvParameters) {
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
-  http.setConnectTimeout(1200);
-  http.setTimeout(1500);
+  http.setReuse(true);
+  http.setConnectTimeout(1000);
+  http.setTimeout(1200);
 
-  if (!http.begin(client, CLOUD_COMMANDS_URL)) return;
-  int code = http.GET();
-  if (code == 200) {
-    String body = http.getString();
-    int start = 0;
-    while (start < (int)body.length()) {
-      int nl = body.indexOf('\n', start);
-      if (nl < 0) nl = body.length();
-      executeCloudCommandLine(body.substring(start, nl));
-      start = nl + 1;
+  for (;;) {
+    if (WiFi.status() == WL_CONNECTED) {
+      if (http.begin(client, CLOUD_COMMANDS_URL)) {
+        int code = http.GET();
+        if (code == 200) {
+          String body = http.getString();
+          int start = 0;
+          while (start < (int)body.length()) {
+            int nl = body.indexOf('\n', start);
+            if (nl < 0) nl = body.length();
+            enqueueCloudCommand(body.substring(start, nl));
+            start = nl + 1;
+          }
+        } else if (code < 0) {
+          http.end();
+        }
+      }
     }
+    vTaskDelay(pdMS_TO_TICKS(CLOUD_POLL_MS));
   }
-  http.end();
+}
+
+void processQueuedCloudCommands() {
+  String cmd;
+  while (dequeueCloudCommand(cmd)) {
+    executeCloudCommandLine(cmd);
+  }
 }
 
 void loop() {
   server.handleClient();
+  processQueuedCloudCommands();
   handleSerialCommand();
   handleRfidScan();
   updateCocheraTimer();
   updateMagnetAndAlarm();
   updateLcdTimer();
-  pollCloudCommands();
 }

@@ -48,10 +48,16 @@ async function logEvent({
   )
 }
 
-// Helper: envía petición HTTP directa a un ESP32 en red local (timeout corto para no bloquear)
+// Helper: envía petición HTTP directa a un ESP32 en red local (solo en servidor local; en Vercel retorna en 0ms)
 async function forwardToEsp(url) {
+  if (
+    process.env.VERCEL &&
+    /^http:\/\/(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|localhost)/i.test(url)
+  ) {
+    return { reachable: false }
+  }
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 1300)
+  const timer = setTimeout(() => controller.abort(), 350)
   try {
     const res = await fetch(url, { signal: controller.signal })
     return { reachable: res.ok, status: res.status }
@@ -870,18 +876,20 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         })
       }
 
-      await pool.execute(
-        'UPDATE dispositivos_estado SET estado_json = ? WHERE device_id = ?',
-        [JSON.stringify(current), 'esp32_1'],
-      )
       const queuePayload =
         action === 'toggle_led'
           ? { led: params.led === 'l2' ? 'l2' : 'l1', state: current[params.led === 'l2' ? 'l2' : 'l1'] }
           : params
-      await pool.execute(
-        'INSERT INTO comandos_pendientes (device_id, accion, payload_json) VALUES (?, ?, ?)',
-        ['esp32_1', action, JSON.stringify(queuePayload)],
-      )
+      await Promise.all([
+        pool.execute('UPDATE dispositivos_estado SET estado_json = ? WHERE device_id = ?', [
+          JSON.stringify(current),
+          'esp32_1',
+        ]),
+        pool.execute(
+          'INSERT INTO comandos_pendientes (device_id, accion, payload_json) VALUES (?, ?, ?)',
+          ['esp32_1', action, JSON.stringify(queuePayload)],
+        ),
+      ])
     } else if (device === 'esp32_2') {
       const current = devices.esp32_2?.estado || { leds: new Array(12).fill(false) }
       if (!Array.isArray(current.leds) || current.leds.length !== 12) {
@@ -947,18 +955,20 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         })
       }
 
-      await pool.execute(
-        'UPDATE dispositivos_estado SET estado_json = ? WHERE device_id = ?',
-        [JSON.stringify(current), 'esp32_2'],
-      )
       const queuePayload2 =
         action === 'toggle_led'
           ? { idx: Number(params.idx), state: Boolean(current.leds[Number(params.idx)]) }
           : params
-      await pool.execute(
-        'INSERT INTO comandos_pendientes (device_id, accion, payload_json) VALUES (?, ?, ?)',
-        ['esp32_2', action, JSON.stringify(queuePayload2)],
-      )
+      await Promise.all([
+        pool.execute('UPDATE dispositivos_estado SET estado_json = ? WHERE device_id = ?', [
+          JSON.stringify(current),
+          'esp32_2',
+        ]),
+        pool.execute(
+          'INSERT INTO comandos_pendientes (device_id, accion, payload_json) VALUES (?, ?, ?)',
+          ['esp32_2', action, JSON.stringify(queuePayload2)],
+        ),
+      ])
     } else if (device === 'esp32_cam') {
       const current = devices.esp32_cam?.estado || { flash: false, stream_port: 81 }
       const ip = devices.esp32_cam?.ip_local
@@ -975,23 +985,27 @@ app.post('/api/iot/control', requireAuth, async (req, res) => {
         })
       }
 
-      await pool.execute(
-        'UPDATE dispositivos_estado SET estado_json = ? WHERE device_id = ?',
-        [JSON.stringify(current), 'esp32_cam'],
-      )
-      await pool.execute(
-        'INSERT INTO comandos_pendientes (device_id, accion, payload_json) VALUES (?, ?, ?)',
-        ['esp32_cam', action, JSON.stringify(params)],
-      )
+      await Promise.all([
+        pool.execute('UPDATE dispositivos_estado SET estado_json = ? WHERE device_id = ?', [
+          JSON.stringify(current),
+          'esp32_cam',
+        ]),
+        pool.execute(
+          'INSERT INTO comandos_pendientes (device_id, accion, payload_json) VALUES (?, ?, ?)',
+          ['esp32_cam', action, JSON.stringify(params)],
+        ),
+      ])
     }
 
-    const updatedDevices = await getDevicesMap()
-    const [events] = await pool.query(
-      `SELECT id, tipo, origen, descripcion, severidad, usuario, uid_rfid, creado_en
-       FROM eventos_iot
-       ORDER BY id DESC
-       LIMIT 40`,
-    )
+    const [updatedDevices, [events]] = await Promise.all([
+      getDevicesMap(),
+      pool.query(
+        `SELECT id, tipo, origen, descripcion, severidad, usuario, uid_rfid, creado_en
+         FROM eventos_iot
+         ORDER BY id DESC
+         LIMIT 40`,
+      ),
+    ])
 
     res.json({
       ok: true,

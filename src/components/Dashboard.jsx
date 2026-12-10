@@ -344,10 +344,55 @@ export default function Dashboard({ user, onLogout }) {
     }
   }
 
+  // Actualización optimista inmediata (0 ms en pantalla) mientras llega respuesta de TiDB Cloud
+  const applyOptimisticControl = (device, action, params = {}) => {
+    setDevices((prev) => {
+      const next = { ...prev }
+      if (device === 'esp32_1') {
+        const cur = { ...(prev.esp32_1?.estado || { l1: false, l2: false, cochera: false, magnet: true, alarma: false, uid: 'Ninguna' }) }
+        if (action === 'toggle_led') {
+          const k = params.led === 'l2' ? 'l2' : 'l1'
+          cur[k] = !cur[k]
+        } else if (action === 'all_leds') {
+          cur.l1 = Boolean(params.state)
+          cur.l2 = Boolean(params.state)
+        } else if (action === 'cochera') {
+          cur.cochera = Boolean(params.open)
+        } else if (action === 'clear_alarm') {
+          cur.alarma = false
+          cur.magnet = true
+        }
+        next.esp32_1 = { ...(prev.esp32_1 || {}), estado: cur }
+      } else if (device === 'esp32_2') {
+        const prevLeds = Array.isArray(prev.esp32_2?.estado?.leds)
+          ? [...prev.esp32_2.estado.leds]
+          : new Array(12).fill(false)
+        if (action === 'toggle_led') {
+          const idx = Number(params.idx)
+          if (idx >= 0 && idx < 12) prevLeds[idx] = !prevLeds[idx]
+        } else if (action === 'floor') {
+          const start = (Number(params.piso) - 2) * 4
+          if (start >= 0 && start <= 8) {
+            for (let i = start; i < start + 4; i++) prevLeds[i] = Boolean(params.state)
+          }
+        } else if (action === 'all_leds') {
+          for (let i = 0; i < 12; i++) prevLeds[i] = Boolean(params.state)
+        }
+        next.esp32_2 = { ...(prev.esp32_2 || {}), estado: { ...(prev.esp32_2?.estado || {}), leds: prevLeds } }
+      } else if (device === 'esp32_cam' && action === 'toggle_flash') {
+        const cur = { ...(prev.esp32_cam?.estado || { flash: false, stream_port: 81 }) }
+        cur.flash = !cur.flash
+        next.esp32_cam = { ...(prev.esp32_cam || {}), estado: cur }
+      }
+      return next
+    })
+  }
+
   const sendControl = async (device, action, params = {}, label = '') => {
     const key = `${device}-${action}-${JSON.stringify(params)}`
-    setBusyKey(key)
+    applyOptimisticControl(device, action, params)
     fireBrowserLanCommand(device, action, params)
+    setBusyKey(key)
     try {
       const res = await fetch('/api/iot/control', {
         method: 'POST',
@@ -363,14 +408,15 @@ export default function Dashboard({ user, onLogout }) {
       }
       const data = await res.json()
       if (!res.ok) {
+        fetchState()
         showToast(data.message || 'No tienes permiso para esta acción.')
         return
       }
       setDevices(data.devices || {})
       setEvents(data.events || [])
-      fetchState()
-      if (label) showToast(`${label} · Guardado en TiDB Cloud`)
+      if (label) showToast(`${label} · Sincronizado`)
     } catch {
+      fetchState()
       showToast('Error de conexión con el servidor.')
     } finally {
       setBusyKey(null)
