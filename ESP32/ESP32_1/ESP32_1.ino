@@ -19,13 +19,17 @@ const char* ESP32_2_IP = "10.171.215.239";
 const char* ESP32_CAM_IP = "10.221.37.2";
 
 // ============================================================
-// TARJETAS RFID AUTORIZADAS (reemplaza/agrega los UIDs reales
-// que imprime el Monitor Serie al acercar tus tarjetas)
+// 3 TARJETAS RFID AUTORIZADAS PARA LA PUERTA PRINCIPAL (PISO 1)
 // ============================================================
 const char* AUTHORIZED_UIDS[] = {
-  "A4:9F:12:8B",
-  "C2:41:0E:77",
-  "E7:3B:91:4A"
+  "B3:9F:51:25", // Tarjeta 1 (0xB3 0x9F 0x51 0x25) -> Depto. 1
+  "73:91:93:CD", // Tarjeta 2 (0x73 0x91 0x93 0xCD) -> Depto. 2
+  "47:6E:34:25"  // Tarjeta 3 (0x47 0x6E 0x34 0x25) -> Depto. 3
+};
+const char* AUTHORIZED_LABELS[] = {
+  "Depto. 1",
+  "Depto. 2",
+  "Depto. 3"
 };
 const int NUM_AUTHORIZED_UIDS = sizeof(AUTHORIZED_UIDS) / sizeof(AUTHORIZED_UIDS[0]);
 
@@ -83,13 +87,13 @@ bool readMagnetClosed() {
   return MAGNET_ACTIVE_LOW ? (raw == LOW) : (raw == HIGH);
 }
 
-bool isUidAuthorized(const String& uid) {
+int findAuthorizedUidIndex(const String& uid) {
   for (int i = 0; i < NUM_AUTHORIZED_UIDS; i++) {
     if (uid.equalsIgnoreCase(AUTHORIZED_UIDS[i])) {
-      return true;
+      return i;
     }
   }
-  return false;
+  return -1;
 }
 
 void setBuzzerDirect(bool on) {
@@ -339,20 +343,22 @@ void handleRfidScan() {
   lastUid = scannedUid;
   Serial.println("Tarjeta RFID detectada UID: " + scannedUid);
 
-  if (isUidAuthorized(scannedUid)) {
+  int authIdx = findAuthorizedUidIndex(scannedUid);
+  if (authIdx >= 0) {
+    String label = String(AUTHORIZED_LABELS[authIdx]);
     rfidAuthorizedUntil = millis() + RFID_GRACE_MS;
     alarmActive = false;
     unauthorizedReported = false;
     setBuzzerDirect(false);
     beep(120);
 
-    // Mensaje exigido en LCD: Acceso Permitido
-    showTemporaryLcd("Acceso Permitido", scannedUid, LCD_MESSAGE_MS);
+    // Mensaje exigido en LCD: Acceso Permitido + Departamento
+    showTemporaryLcd("Acceso Permitido", label + " OK", LCD_MESSAGE_MS);
     setCochera(true, TIEMPO_APERTURA_MS, false);
 
     sendTelemetryToCloud(
       "ACCESO_RFID",
-      "Acceso permitido por tarjeta RFID autorizada (" + scannedUid + ")",
+      "Acceso permitido por tarjeta RFID — " + label + " (" + scannedUid + ")",
       "success",
       scannedUid
     );
